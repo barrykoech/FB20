@@ -171,24 +171,22 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
 .btn[aria-pressed=true]{background:var(--ink);color:var(--pan);border-color:var(--ink)}
 .card .iso{margin-top:12px}
 
-/* ---------- vehicle locator, drawn straight on the grid ---------- */
-.car{grid-area:stage;align-self:end;justify-self:start;position:relative;z-index:3;margin:0 0 14px 20px;width:clamp(230px,31%,340px);background:none!important;pointer-events:none}
-.car svg{display:block;width:100%;height:auto}
-.car figcaption{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.car figcaption span small{display:block;letter-spacing:0;text-transform:none;white-space:nowrap}
-.car figcaption i{font-style:normal;color:var(--acct);white-space:nowrap}
-.car .ol{fill:none;stroke:light-dark(#7b8189,#5f656e);stroke-width:1}
-.car .wl{fill:#121315}.car .ln{fill:none;stroke:#7e848c;stroke-width:.7;opacity:.75}
-.car .cr{fill:none;stroke:#fff;stroke-width:1.3}.car .cr2{fill:none;stroke:#8a9098;stroke-width:.7;opacity:.55}
-.car .gl{fill:url(#cg)}.car .bk{fill:#121417}.car .ty{fill:#1b1c1f}.car .sw{fill:none;stroke:#34363b;stroke-width:1.2}
-.car .rb{fill:#2b2d31}.car .ro{fill:#8c9096;stroke:#6b6f76;stroke-width:.6}.car .hat{fill:#666a71}
-.car .cal{fill:#f26a1b;stroke:#a8460f;stroke-width:.6}
-.car .spk line{stroke:#0b0c0e;stroke-width:3.4;stroke-linecap:round}
-.car .spk2 line{stroke:#3d4148;stroke-width:.6}
-.car .lip{fill:none;stroke:#0b0c0e;stroke-width:2.4}.car .lip2{fill:none;stroke:#555a61;stroke-width:.6}
-.car .hub{fill:#0b0c0e}.car .nut{fill:#3a3d43}
-.car .bay{fill:var(--acc);fill-opacity:.08;stroke:var(--acc);stroke-width:1.4;stroke-dasharray:5 3}
-.car .eng{fill:var(--acc);opacity:.55}
+/* Vehicle locator. The shadows and engine pin stay separate from the studio render. */
+.car{grid-area:stage;align-self:end;justify-self:start;position:relative;z-index:3;margin:0 0 16px 18px;background:none!important;pointer-events:none}
+.carView{position:relative;isolation:isolate}
+.carView::before{content:"";position:absolute;inset:88% 0 -3%;z-index:-1;background:
+ radial-gradient(ellipse 10% 24% at 20% 54%,#000b,transparent),
+ radial-gradient(ellipse 10% 24% at 79.5% 49%,#000b,transparent),
+ radial-gradient(ellipse 48% 40% at 50% 44%,#0008,transparent)}
+.car img{display:block;width:100%;height:auto}
+.car svg{position:absolute;inset:0;width:100%;height:100%}
+.car .bayPoint{position:absolute;top:48.17%;left:84.72%;transform:translate(-50%,-50%);width:8px;height:8px;background:var(--acc);border:1.5px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #e8390f52,0 1px 3px #67240052}
+.car .bayText{position:absolute;right:1.6%;bottom:78%;color:var(--acct);text-transform:uppercase;letter-spacing:.05em;font:500 10px/1.2 var(--mono)}
+.car figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:5px;padding:0 1.6%;margin-top:6px;font-size:10px;color:var(--mute);white-space:nowrap}
+.car figcaption span:first-child{font:500 12px/1.25 var(--sans);color:var(--ink)}
+.car .axle,.car #tailLamp{opacity:0}
+.car #tailLamp.lit,.car .axle.turning{opacity:1}
+@media(prefers-reduced-motion:no-preference){.car .axle{transition:opacity .12s}}
 
 /* ---------- right column ---------- */
 .as{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:38px;padding:4px 4px;border:0;background:none;text-align:left;font-size:13px}
@@ -277,7 +275,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
   .fig{left:14px;top:12px;max-width:calc(100% - 28px)}.tr{top:auto;bottom:10px;right:14px;max-width:60%}
   .card{left:8px;right:8px;bottom:8px;width:auto}.card p{font-size:14px}
   .car{width:auto;margin:0;align-self:auto;padding:14px 16px;background:var(--bg)!important}
-  .car svg{max-width:520px}
+  .car .carView,.car figcaption{max-width:520px;margin-inline:auto}
+  .car .bayText,.car figcaption{font-size:12px}
+  .car .bayPoint{width:11px;height:11px}
+  .car figcaption span:first-child{font-size:15px}
   .bar{flex-wrap:wrap}.xb{flex:1;justify-content:center}.bar #tear{order:5;flex-basis:100%}.bar output{order:6;min-width:0;flex-basis:100%}
   .bar .sbtn{min-height:50px;min-width:56px}
   .strip{display:flex;flex-direction:column}.strip>.sc{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -333,9 +334,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
  .fig{max-width:57%}
  .tr{max-width:32%}
  .lab{font-size:12px;letter-spacing:.01em}
- .car{width:clamp(180px,26%,280px)}
- .car figcaption{font-size:10px}
- .car figcaption small{font-size:10px}
+ .car{width:clamp(186px,29%,320px)}
  .bar .xb{font-size:14px;letter-spacing:.08em;padding:0 14px}
 }
 @media(min-width:901px) and (max-width:1190px){
@@ -1062,47 +1061,49 @@ body:has(#thermalPanel:modal){overflow:hidden}
     </div>
   </main>
 
-  <figure class="car" id="car" hidden>
-    <svg viewBox="0 0 480 176" role="img" aria-label="Side view of a pearl white 2012 Impreza hatchback with black multi-spoke wheels and orange brake callipers; a dashed box marks the engine bay ahead of the front wheels.">
-      <defs>
-        <linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f7f5f0"/><stop offset=".66" stop-color="#e8e7e3"/><stop offset="1" stop-color="#c4c8cd"/></linearGradient>
-        <linearGradient id="cp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff1e2" stop-opacity="0"/><stop offset=".22" stop-color="#efe6ff" stop-opacity=".95"/><stop offset=".5" stop-color="#e3f3ff" stop-opacity=".95"/><stop offset=".78" stop-color="#fff0df" stop-opacity=".85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
-        <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46505a"/><stop offset="1" stop-color="#13171b"/></linearGradient>
-        <radialGradient id="cs"><stop offset="0" stop-color="#000" stop-opacity=".42"/><stop offset=".7" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-        <path id="bodyP" d="M24 141C18 133 16 116 21 106C24 99 30 95 38 94Q96 79 155 64L226 18Q300 8 383 22L421 60C436 65 451 69 456 80L460 118C461 131 457 140 447 141L410.6 141A36 36 0 1 0 343.4 141L146.1 141A36 36 0 1 0 78.9 141Z"/>
-        <clipPath id="cc"><use href="#bodyP"/></clipPath>
-      </defs>
-      <ellipse cx="244" cy="161" rx="238" ry="8" fill="url(#cs)"/>
-      <circle class="wl" cx="112.5" cy="128.2" r="36"/><circle class="wl" cx="377" cy="128.2" r="36"/>
-      <use href="#bodyP" fill="url(#cb)"/>
-      <g clip-path="url(#cc)">
-        <path d="M0 0H480V74Q250 76 0 96Z" fill="url(#cp)" opacity=".6"/>
-        <path d="M0 127Q250 120 480 117V176H0Z" fill="#9aa0a7" opacity=".28"/>
-        <path d="M150 139H350V146H150Z" fill="#26282c"/>
-        <path d="M16 116Q22 132 32 138L60 137Q52 128 54 117Z" fill="#17191c"/>
-        <circle cx="36" cy="127" r="3" fill="#9aa0a6"/>
-      </g>
-      <path class="gl" d="M170 61L229 22.5Q300 14 371 24L393 50Q396 56 388 57L179 63.5Z"/>
-      <path d="M204 60L248 23L262 22L218 60Z" fill="#fff" opacity=".12"/><path d="M302 58L331 21L337 21L308 58Z" fill="#fff" opacity=".08"/>
-      <path class="bk" d="M268 20.5L276 20L279 60.5L270 61Z"/><path class="bk" d="M345 22.5L351 23.3L357 58L350 58.3Z"/>
-      <path d="M157 63L227 19" stroke="#1f2328" stroke-width="2.6"/><path d="M384 23L420 59" stroke="#1f2328" stroke-width="2.4"/>
-      <path class="ln" d="M158 64Q151 100 154 139M273 61L276 139M354 58Q358 98 346 128M58 100Q67 112 72 126M419 97Q432 94 458 95"/>
-      <path class="cr" d="M60 95Q250 81 448 73"/><path class="cr2" d="M60 97Q250 83 448 75"/><path class="cr2" d="M160 124Q250 120 342 121"/>
-      <path d="M22 105Q25 96 39 94L71 88Q67 98 54 102L24 108Z" fill="#dde1e6" stroke="#7d838b" stroke-width=".7"/>
-      <circle cx="41" cy="98.5" r="3.4" fill="#6c727a"/><path d="M55 96L68 91" stroke="#f0a53a" stroke-width="1.6"/>
-      <path id="tailLamp" d="M435 66L455 72Q458 78 457.5 88L444 85.5Q440 75 435 66Z" fill="#b3121c" stroke="#6e0a10" stroke-width=".6"/>
-      <path d="M440 70L452 74" stroke="#ff8a8a" stroke-width="1" opacity=".7"/>
-      <path d="M369 18Q390 13 402 19L399 25.5Q386 22.5 373 23.5Z" fill="url(#cb)" stroke="#8a9098" stroke-width=".7"/>
-      <path d="M350 16Q355 9 365 12.5L363 15.5Z" fill="#17191c"/>
-      <path d="M168 67Q170 56 186 56L191 57.5L189.5 66Q180 69.5 168 67Z" fill="url(#cb)" stroke="#8a9098" stroke-width=".7"/>
-      <rect x="232" y="80" width="15" height="3.8" rx="1.9" fill="#d9dbdf" stroke="#8a9098" stroke-width=".6"/>
-      <rect x="330" y="78" width="15" height="3.8" rx="1.9" fill="#d9dbdf" stroke="#8a9098" stroke-width=".6"/>
-      <use href="#bodyP" class="ol"/>
-      <rect class="bay" x="28" y="72" width="122" height="64" rx="3"/>
-      <rect class="eng" x="40" y="102" width="80" height="22" rx="3"/>
-      <g id="wF" transform="translate(112.5 128.2)"></g><g id="wR" transform="translate(377 128.2)"></g>
-    </svg>
-    <figcaption><span>Vehicle locator<small>Impreza GP hatchback, 2012 (illustration)</small></span><i>Engine bay</i></figcaption>
+  <figure class="car" id="car" aria-label="Vehicle locator" hidden>
+    <div class="carView">
+      <img src="images/impreza.webp" alt="Pearl white 2012 Subaru Impreza GP hatchback with black wheels and red brake calipers, facing right. The engine is beneath the front hood." width="1080" height="432" loading="lazy" decoding="async" draggable="false">
+      <svg viewBox="0 0 1983 793" aria-hidden="true">
+        <defs>
+          <radialGradient id="brakeGlow">
+            <stop stop-color="#ff6e3f"/><stop offset=".42" stop-color="#ff1800" stop-opacity=".65"/><stop offset="1" stop-color="#fc0014" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="discSteel" x2=".45" y2="1">
+            <stop stop-color="#383434"/><stop offset=".5" stop-color="#988d83"/><stop offset="1" stop-color="#55504d"/>
+          </linearGradient>
+          <linearGradient id="rimMetal" x1="0" x2="1" y2="0">
+            <stop stop-color="#5e6167"/><stop offset=".25" stop-color="#1c1e23"/><stop offset=".8" stop-color="#0b0b0f"/><stop offset="1" stop-color="#44454a"/>
+          </linearGradient>
+          <g id="wheelBrake">
+            <circle r="102" fill="#0a090a"/>
+            <circle r="70" fill="url(#discSteel)" stroke="#141316" stroke-width="4"/>
+            <circle r="41" fill="#232325"/>
+            <path fill="#c00e0b" stroke="#6f0b04" stroke-width="4" d="M-68-43Q-87-7-69 36L-46 29L-42-33Z"/>
+            <path fill="none" stroke="#ff5740" stroke-width="4" d="M-68-30Q-76-19-74 9"/>
+            <circle cx="-55" cy="0" r="6" fill="#5d0a0b"/>
+          </g>
+          <g id="alloy">
+            <circle r="102" fill="none" stroke="#18191c" stroke-width="9"/>
+            <g id="spokeSet" fill="url(#rimMetal)"></g>
+            <circle r="16" fill="#18191d"/><ellipse rx="11" ry="7" fill="#19346b" stroke="#9b9fa9" stroke-width="1.6"/>
+          </g>
+        </defs>
+        <g id="wR" class="axle" transform="translate(397 620)">
+          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
+        </g>
+        <g id="wF" class="axle" transform="translate(1576 614)">
+          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
+        </g>
+        <g id="tailLamp">
+          <ellipse fill="url(#brakeGlow)" cx="149" cy="335" rx="120" ry="96" opacity=".8"/>
+          <path d="M146 304Q196 291 225 315L212 325L147 324ZM110 348L134 345L131 377L110 382Z" fill="#ffb391" stroke="#ff2d12" stroke-width="9"/>
+        </g>
+        <path d="M1680 382L1774 188H1951" fill="none" stroke="var(--acc)" stroke-width="1.25" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="bayPoint" aria-hidden="true"></span><span class="bayText">Engine bay</span>
+    </div>
+    <figcaption><span>2012 Subaru Impreza</span><span>GP · 2.0i</span></figcaption>
   </figure>
 
   <aside class="right" aria-label="Assemblies, display and subsystems">

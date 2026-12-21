@@ -16,6 +16,13 @@ for(const link of links){
 }
 assert.deepEqual(new Set(links.concat('index.html')),new Set(files.keys()));
 assert.deepEqual(files.get('LICENSES.txt'),fs.readFileSync(path.join(root,'vendor/LICENSES.txt')));
+const [car]=links.filter(src=>/^assets\/impreza\.[a-f0-9]{16}\.webp$/.test(src));
+assert.ok(car,'missing vehicle locator image');
+const image=files.get(car);
+assert.deepEqual(image,fs.readFileSync(path.join(root,'images/impreza.webp')));
+assert.equal(image.toString('ascii',0,4),'RIFF');
+assert.equal(image.readUInt32LE(4)+8,image.length);
+assert.equal(image.toString('ascii',8,12),'WEBP');
 const scripts=[...html.matchAll(/<script defer src="([^"]+)"><\/script>/g)].map(m=>m[1]);
 assert.equal(scripts.length,2);
 assert.match(scripts[0],/^assets\/three\./);
@@ -45,8 +52,8 @@ for(const [name,data] of files){
     assert.ok(name.includes('.'+hash+'.'),'stale hash for '+name);
   }
   if(name.endsWith('.woff2'))assert.equal(data.toString('ascii',0,4),'wOF2');
-  // Estimate a cold load with all four fonts and gzip for JS/HTML.
-  if(name!=='LICENSES.txt')transfer+=name.endsWith('.woff2')?data.length:gzipSync(data).length;
+  // Count the compressed fonts and image in full, and gzip only JS/HTML.
+  if(name!=='LICENSES.txt')transfer+=/\.(woff2|webp)$/.test(name)?data.length:gzipSync(data).length;
 }
 assert.ok(transfer<600_000,'exceeded the 600 KB web payload budget');
 

@@ -6898,7 +6898,7 @@ $('thL').onclick=()=>setTheme(false);$('thD').onclick=()=>setTheme(true);$('dark
 new MutationObserver(syncTheme).observe(root,{attributes:true,attributeFilter:['data-theme']});
 mq.addEventListener?.('change',syncTheme);syncTheme();
 
-/* ---------- static drawings: dial, manifold scale, pedal holes, wheels ---------- */
+/* ---------- static drawings: dial, manifold scale, pedal holes ---------- */
 const DA=v=>135+270*v/7,PT=(r,a)=>[+(100+r*Math.cos(a*R2D)).toFixed(2),+(100+r*Math.sin(a*R2D)).toFixed(2)];
 const ARC=(r,a,b)=>{const p=PT(r,a),q=PT(r,b);return `M${p[0]} ${p[1]}A${r} ${r} 0 ${b-a>180?1:0} 1 ${q[0]} ${q[1]}`};
 $('dial').innerHTML=`<path class="d0" d="${ARC(86,DA(0),DA(7))}"/><path class="dr" d="${ARC(86,DA(6.5),DA(7))}"/><path class="dv" id="dV" pathLength="1" d="${ARC(86,DA(0),DA(7))}"/>`+
@@ -6912,12 +6912,6 @@ $('man').innerHTML=`<rect class="vf" id="mF" x="${MX(0)}" y="22" width="0" heigh
   `<g id="mN"><path class="nd" d="M-6 2L6 2L0 12Z"/><line class="nl" x1="0" y1="12" x2="0" y2="30"/></g>`;
 $('pH').innerHTML=Array.from({length:12},(_,r)=>{const odd=r%2,n=odd?4:5;return Array.from({length:n},(_,c)=>{const x=(odd?35:30)+c*10,y=20+r*10.6;
   return `<circle cx="${x}" cy="${y}" r="3.3" fill="#1d1f22"/><circle cx="${x+.7}" cy="${y+.9}" r="2.4" fill="#4a4e54"/>`}).join('')}).join('');
-{const sp=Array.from({length:10},(_,i)=>{const a=(i*36-90)*R2D,c=Math.cos(a),s=Math.sin(a);return `<line x1="${(5*c).toFixed(2)}" y1="${(5*s).toFixed(2)}" x2="${(20.4*c).toFixed(2)}" y2="${(20.4*s).toFixed(2)}"/>`}).join('');
- const sp2=Array.from({length:10},(_,i)=>{const a=(i*36-92)*R2D,c=Math.cos(a),s=Math.sin(a);return `<line x1="${(7*c).toFixed(2)}" y1="${(7*s).toFixed(2)}" x2="${(19*c).toFixed(2)}" y2="${(19*s).toFixed(2)}"/>`}).join('');
- const w=`<circle class="ty" r="31.8"/><circle class="sw" r="30"/><circle class="rb" r="21.6"/><circle class="ro" r="17.6"/><circle class="hat" r="8.5"/>`+
-   `<path class="cal" d="M7.82 -16.77A18.5 18.5 0 0 1 17.38 -6.33L10.34 -3.76A11 11 0 0 0 4.65 -9.97Z"/><path d="M9.6 -13.6A15 15 0 0 1 14.4 -8.5" stroke="#ffb27a" stroke-width=".9" fill="none"/>`+
-   `<g class="wheelRim"><g class="spk">${sp}</g><g class="spk2">${sp2}</g></g><circle class="lip" r="21.2"/><circle class="lip2" r="22.4"/><circle class="hub" r="5.2"/><circle class="nut" r="1.8"/>`;
- $('wF').innerHTML=w;$('wR').innerHTML=w;}
 $('cyls').innerHTML=[1,3,2,4].map(n=>`<div class="cy" id="cy${n}" title="Cylinder ${n}, ${BANK[n]} bank"><b>${n}</b><span class="st">–</span><div class="br"><i></i></div></div>`).join('');
 
 if(!window.THREE||!window.FBModel||!window.FBLook){$('msg').textContent='The 3D library could not load. Check your connection and reload the page.';}
@@ -7693,15 +7687,30 @@ canvas.addEventListener('pointerleave',()=>{if(hov&&!ptr.size){hov=null;paint();
 
 /* ---------- sizing and quality ---------- */
 let W=1,H=1;
-const carEl=$('car');
-const frontRim=$('wF').querySelector('.wheelRim'),rearRim=$('wR').querySelector('.wheelRim');
+const carEl=$('car'),lamp=$('tailLamp');
+let locatorVisible=true,lastLocator=-Infinity;
+const frontWheel=$('wF'),rearWheel=$('wR');
+// The photographed rims show at rest. In motion the disc and caliper remain
+// behind the ten spinning spokes. Front and rear follow their own axle angles.
+$('spokeSet').innerHTML=Array.from({length:10},(_,i)=>
+  `<g transform="rotate(${i*36})"><path d="M-11-100L-8-32L-14-9H14L8-32L11-100Z"/>`+
+  (i%2?'':'<circle cy="-23" r="4.1" fill="#a5a5a7"/>')+'</g>').join('');
+function rollRim(axle,angle,rate){
+  const turning=Math.abs(rate)>.1;
+  axle.classList.toggle('turning',turning);
+  if(!turning)return;
+  const rim=axle.querySelector('.wheelRim');
+  // With the nose right, positive travel is clockwise. Soften the
+  // spokes near the temporal resolution limit to reduce strobing.
+  rim.setAttribute('transform','rotate('+(angle/D%360).toFixed(2)+')');
+  rim.style.opacity=clamp(1.15-Math.abs(rate)*.036,.23,1).toFixed(2);
+}
 function vehicleLocator(){
   const d=S.drive;
-  $('tailLamp').style.fill=d.brake>.05||d.hillHold>0?'#ff4931':'';
+  lamp.classList.toggle('lit',d.brake>.05||d.hillHold>0);
   if(reduce)return;
-  // The locator faces left. Only the spokes rotate, not the brake calipers.
-  frontRim.setAttribute('transform','rotate('+(-d.frontAngle/D%360).toFixed(2)+')');
-  rearRim.setAttribute('transform','rotate('+(-d.rearAngle/D%360).toFixed(2)+')');
+  rollRim(frontWheel,d.frontAngle,d.front);
+  rollRim(rearWheel,d.rearAngle,d.rear);
 }
 function applyQuality(){
   const {ratio,shadows,post:effects}=perf.settings(W,H,devicePixelRatio);
@@ -7736,6 +7745,12 @@ if('IntersectionObserver' in window){
     if(onScreen)sceneChange();
     else renderState.textContent='Offscreen';
   }).observe(stage);
+  // Phones place the locator below the pedals. It can be visible while
+  // the main WebGL stage is off screen and no longer being rendered.
+  new IntersectionObserver(entries=>{
+    locatorVisible=entries[entries.length-1].isIntersecting;
+    if(locatorVisible)invalidate();
+  }).observe(carEl);
 }
 
 /* ---------- selected cylinder pressure, synchronized to its own firing TDC ---------- */
@@ -8009,6 +8024,10 @@ function loop(now,waking){
     Math.abs(fit.r-fitT.r)<.002&&fit.c.distanceToSquared(fitT.c)<.000004&&Math.abs(fit.y-fitT.y)<.002&&
     cv.t.distanceToSquared(v3.copy(fit.c).add(ct.pan))<.000004&&
     Math.abs(pv-Math.max(hold,pedV,key2?1:0))<.001;
+  if(!hideCar&&locatorVisible&&(waking||changed||wouldRest||now-lastLocator>=32)){
+    vehicleLocator();
+    lastLocator=now;
+  }
   if(onScreen&&perf.due(now,waking||changed||wouldRest)){
     if(detail.update({inspect:!!(section.active||catalystView||iso||xray||airOn||sel||e>0||eT>0||service||force),
        zoom:cv.z,height:H,width:W,pixelsPerUnit:H/(2*Math.tan(vf)*Math.max(1,dist-54))}))shadowDirty=true;
@@ -8018,7 +8037,6 @@ function loop(now,waking){
     // Post processing uses a normal override that ignores per-part cut planes.
     FBLook.fieldWeight.value=iso||section.active||xray?0:Math.max(0,1-4*e)*(post.on?.79:1);
     if(section.active||catalystView)ren.render(scene,cam);else post.render();
-    if(!hideCar)vehicleLocator();
     if(first){first=false;msg.hidden=true}
     framesDrawn++;frameCount++;
     if(now-frameStart>=1000){

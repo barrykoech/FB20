@@ -12,12 +12,18 @@ const inlineFont=(_,file)=>{
 };
 const styles=read('vendor/fonts.css').replace(/url\(([^)]+)\)/g,inlineFont);
 const inlineScript=(_,file)=>'<script>\n'+read(file.split("?")[0]).replace(/<\/script/gi,'<\\/script')+'\n</script>';
+function imageSources(template,url){
+  return template.replace(/\bsrc="(images\/[\w.-]+\.webp)"/g,(_,file)=>{
+    const data=fs.readFileSync(path.join(__dirname,file));
+    return 'src="'+url(file,data)+'"';
+  });
+}
 function build(template,filename){
-  const bundle=template
+  const bundle=imageSources(template,(_,data)=>'data:image/webp;base64,'+data.toString('base64'))
     .replace(fontLink,()=>'<style>'+styles+'</style>')
     .replace(externalScript,inlineScript)
     .replace('</body>',()=>'<script type="text/plain" id="licenses">\n'+read('vendor/LICENSES.txt')+'\n</script>\n</body>');
-  if(/<script src=|<link rel="stylesheet"/.test(bundle))throw new Error('External asset in standalone build');
+  if(/<script src=|<link rel="stylesheet"|src="images\//.test(bundle))throw new Error('External asset in standalone build');
   const out=path.resolve(__dirname,'..',filename);
   fs.writeFileSync(out,bundle);
   console.log('Wrote',out);
@@ -38,7 +44,7 @@ function pages(){
     return 'url('+src+')';
   });
   const scripts=[];
-  const template=read('index.html').replace(externalScript,(_,src)=>{
+  const template=imageSources(read('index.html'),asset).replace(externalScript,(_,src)=>{
     scripts.push(src.split('?')[0]);
     return '';
   });
