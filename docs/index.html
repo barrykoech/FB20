@@ -11,7 +11,7 @@
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(assets/ibm-plex-mono-latin-600-normal.cecb8f0bc58b996a.woff2) format("woff2")}
 </style>
 <script defer src="assets/three.3611f914311fa26b.js"></script>
-<script defer src="assets/fb20.7a9ba8b040085716.js"></script>
+<script defer src="assets/fb20.4f73f03e90602b28.js"></script>
 <link rel="license" href="LICENSES.txt">
 <script>try{const t=localStorage.getItem('fb20-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
@@ -179,7 +179,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
 .card .iso{margin-top:12px}
 
 /* Vehicle locator. The shadows and engine pin stay separate from the studio render. */
-.car{grid-area:stage;align-self:end;justify-self:start;position:relative;z-index:3;margin:0 0 16px 18px;background:none!important;pointer-events:none}
+.controlRail{display:contents}
+.car{margin:0;pointer-events:none}
 .carView{position:relative;isolation:isolate}
 .carView::before{content:"";position:absolute;inset:88% 0 -3%;z-index:-1;background:
  radial-gradient(ellipse 10% 24% at 20% 54%,#000b,transparent),
@@ -341,8 +342,31 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
  .fig{max-width:57%}
  .tr{max-width:32%}
  .lab{font-size:12px;letter-spacing:.01em}
- .car{width:clamp(186px,29%,320px)}
  .bar .xb{font-size:14px;letter-spacing:.08em;padding:0 14px}
+ .controlRail{grid-area:left;display:flex;flex-direction:column;min-height:0}
+ .left{flex:1;min-height:0}
+ .car{flex:none;position:relative;display:grid;justify-items:center;padding:6px 14px 10px;background:var(--bg);border-top:1px solid var(--line)}
+ .carView,.car figcaption{width:min(100%,clamp(186px,30vh,274px))}
+ .car figcaption{margin-top:3px}
+ body:has(.stage.expanded) .car{position:fixed;bottom:64px;left:18px;width:clamp(190px,20vw,292px);padding:0;background:none;border:none;z-index:91}
+}
+@media(min-width:901px) and (max-height:700px){
+ .car{padding-block:3px 6px}
+ .car figcaption{display:none}
+ #p07{padding-block:5px 8px}
+ #p07 .ph{margin-bottom:4px}
+ .ped{width:64px}
+ .acc{grid-template-columns:64px minmax(0,1fr)}
+ .start{min-height:44px}
+}
+@media(min-width:901px) and (max-width:1100px){
+ .app{grid-template-areas:"top top" "left stage" "left bar" "left strip" "left right" "foot foot"}
+ .top{position:sticky;top:0;z-index:8}
+ .controlRail{position:sticky;top:62px;align-self:start;height:calc(100dvh - 62px)}
+ body:has(.stage.expanded) .controlRail{position:static}
+ .right{grid-template-columns:1fr 1fr}
+ .right .rs:last-child{grid-column:1/-1}
+
 }
 @media(min-width:901px) and (max-width:1190px){
  .brand p,.tr .hint,.prs .ph>b,.toolrow #brakeValue{display:none}
@@ -843,6 +867,7 @@ body:has(#thermalPanel:modal){overflow:hidden}
     <div class="seg" role="group" aria-label="Colour theme"><button id="thL" aria-pressed="false">Light</button><button id="thD" aria-pressed="false">Dark</button></div>
   </header>
 
+  <div class="controlRail">
   <aside class="left" aria-label="Instruments and controls">
     <section class="pn">
       <div class="ph"><b>01</b><h2>Engine speed</h2><span>×1000 rpm</span></div>
@@ -1005,6 +1030,51 @@ body:has(#thermalPanel:modal){overflow:hidden}
       </div>
     </section>
   </aside>
+  <figure class="car" id="car" aria-label="Vehicle locator" hidden>
+    <div class="carView">
+      <img src="assets/impreza.0074a3e3f3b0ec5e.webp" alt="Pearl white 2012 Subaru Impreza GP hatchback with black wheels and red brake calipers, facing right. The engine is beneath the front hood." width="1080" height="432" loading="lazy" decoding="async" draggable="false">
+      <svg viewBox="0 0 1983 793" aria-hidden="true">
+        <defs>
+          <radialGradient id="brakeGlow">
+            <stop stop-color="#ff6e3f"/><stop offset=".42" stop-color="#ff1800" stop-opacity=".65"/><stop offset="1" stop-color="#fc0014" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="discSteel" x2=".45" y2="1">
+            <stop stop-color="#383434"/><stop offset=".5" stop-color="#988d83"/><stop offset="1" stop-color="#55504d"/>
+          </linearGradient>
+          <linearGradient id="rimMetal" x1="0" x2="1" y2="0">
+            <stop stop-color="#5e6167"/><stop offset=".25" stop-color="#1c1e23"/><stop offset=".8" stop-color="#0b0b0f"/><stop offset="1" stop-color="#44454a"/>
+          </linearGradient>
+          <g id="wheelBrake">
+            <circle r="102" fill="#0a090a"/>
+            <circle r="70" fill="url(#discSteel)" stroke="#141316" stroke-width="4"/>
+            <circle r="41" fill="#232325"/>
+            <path fill="#c00e0b" stroke="#6f0b04" stroke-width="4" d="M-68-43Q-87-7-69 36L-46 29L-42-33Z"/>
+            <path fill="none" stroke="#ff5740" stroke-width="4" d="M-68-30Q-76-19-74 9"/>
+            <circle cx="-55" cy="0" r="6" fill="#5d0a0b"/>
+          </g>
+          <g id="alloy">
+            <circle r="102" fill="none" stroke="#18191c" stroke-width="9"/>
+            <g id="spokeSet" fill="url(#rimMetal)"></g>
+            <circle r="16" fill="#18191d"/><ellipse rx="11" ry="7" fill="#19346b" stroke="#9b9fa9" stroke-width="1.6"/>
+          </g>
+        </defs>
+        <g id="wR" class="axle" transform="translate(397 620)">
+          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
+        </g>
+        <g id="wF" class="axle" transform="translate(1576 614)">
+          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
+        </g>
+        <g id="tailLamp">
+          <ellipse fill="url(#brakeGlow)" cx="149" cy="335" rx="120" ry="96" opacity=".8"/>
+          <path d="M146 304Q196 291 225 315L212 325L147 324ZM110 348L134 345L131 377L110 382Z" fill="#ffb391" stroke="#ff2d12" stroke-width="9"/>
+        </g>
+        <path d="M1680 382L1774 188H1951" fill="none" stroke="var(--acc)" stroke-width="1.25" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="bayPoint" aria-hidden="true"></span><span class="bayText">Engine bay</span>
+    </div>
+    <figcaption><span>2012 Subaru Impreza</span><span>GP · 2.0i</span></figcaption>
+  </figure>
+  </div>
 
   <main class="stage" id="stage">
     <canvas id="gl" aria-label="3D model of the engine. Drag to orbit, click a part to read about it."></canvas>
@@ -1068,50 +1138,6 @@ body:has(#thermalPanel:modal){overflow:hidden}
     </div>
   </main>
 
-  <figure class="car" id="car" aria-label="Vehicle locator" hidden>
-    <div class="carView">
-      <img src="assets/impreza.0074a3e3f3b0ec5e.webp" alt="Pearl white 2012 Subaru Impreza GP hatchback with black wheels and red brake calipers, facing right. The engine is beneath the front hood." width="1080" height="432" loading="lazy" decoding="async" draggable="false">
-      <svg viewBox="0 0 1983 793" aria-hidden="true">
-        <defs>
-          <radialGradient id="brakeGlow">
-            <stop stop-color="#ff6e3f"/><stop offset=".42" stop-color="#ff1800" stop-opacity=".65"/><stop offset="1" stop-color="#fc0014" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="discSteel" x2=".45" y2="1">
-            <stop stop-color="#383434"/><stop offset=".5" stop-color="#988d83"/><stop offset="1" stop-color="#55504d"/>
-          </linearGradient>
-          <linearGradient id="rimMetal" x1="0" x2="1" y2="0">
-            <stop stop-color="#5e6167"/><stop offset=".25" stop-color="#1c1e23"/><stop offset=".8" stop-color="#0b0b0f"/><stop offset="1" stop-color="#44454a"/>
-          </linearGradient>
-          <g id="wheelBrake">
-            <circle r="102" fill="#0a090a"/>
-            <circle r="70" fill="url(#discSteel)" stroke="#141316" stroke-width="4"/>
-            <circle r="41" fill="#232325"/>
-            <path fill="#c00e0b" stroke="#6f0b04" stroke-width="4" d="M-68-43Q-87-7-69 36L-46 29L-42-33Z"/>
-            <path fill="none" stroke="#ff5740" stroke-width="4" d="M-68-30Q-76-19-74 9"/>
-            <circle cx="-55" cy="0" r="6" fill="#5d0a0b"/>
-          </g>
-          <g id="alloy">
-            <circle r="102" fill="none" stroke="#18191c" stroke-width="9"/>
-            <g id="spokeSet" fill="url(#rimMetal)"></g>
-            <circle r="16" fill="#18191d"/><ellipse rx="11" ry="7" fill="#19346b" stroke="#9b9fa9" stroke-width="1.6"/>
-          </g>
-        </defs>
-        <g id="wR" class="axle" transform="translate(397 620)">
-          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
-        </g>
-        <g id="wF" class="axle" transform="translate(1576 614)">
-          <use href="#wheelBrake"/><use href="#alloy" class="wheelRim"/>
-        </g>
-        <g id="tailLamp">
-          <ellipse fill="url(#brakeGlow)" cx="149" cy="335" rx="120" ry="96" opacity=".8"/>
-          <path d="M146 304Q196 291 225 315L212 325L147 324ZM110 348L134 345L131 377L110 382Z" fill="#ffb391" stroke="#ff2d12" stroke-width="9"/>
-        </g>
-        <path d="M1680 382L1774 188H1951" fill="none" stroke="var(--acc)" stroke-width="1.25" vector-effect="non-scaling-stroke"/>
-      </svg>
-      <span class="bayPoint" aria-hidden="true"></span><span class="bayText">Engine bay</span>
-    </div>
-    <figcaption><span>2012 Subaru Impreza</span><span>GP · 2.0i</span></figcaption>
-  </figure>
 
   <aside class="right" aria-label="Assemblies, display and subsystems">
     <section class="rs">

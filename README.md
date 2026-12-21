@@ -78,6 +78,12 @@ The crank and starter run at 1,200 Hz. The model sums fuel, indicated drive work
 
 The fan thresholds, effective heat capacities, fuel-film behavior, electrical load, starting torque, spark maps, oil pressure and idle targets are engineering estimates. Matching a particular FB20 would require measured cold-start logs, a known oil and fuel, and synchronized recordings. The simulator is for learning and comparisons.
 
+### Response and engine movement
+
+The starter still turns the crank through the first combustible compression. The audio graph is prepared silently at load and wakes on the start gesture. During a run, a 10 ms timer and input events advance the same 1,200 Hz simulation. Audio packets can arrive between 3D frames. Pausing, entering Service or hiding the page stops the timer. The live audio buffer targets 16 ms before browser and device latency. Offline audio renders retain their original buffering.
+
+The throttle opens more quickly than it closes. Light pedal input during warm-up adds air before the fast-idle contribution fades. For visibility, the display amplifies mount rotation and adds a small crank-synchronized idle tremor. Displayed roll is limited to 1.65°. This leaves shaft torque and the physical mount model unchanged. Reduced Motion, Service, X-ray, sections, slow motion and isolated assemblies hold the engine steady.
+
 ### Graphics and battery use
 
 Use **Display → Graphics** to change rendering while the engine is running. The setting is saved locally when browser storage is available.
@@ -148,7 +154,7 @@ The 90% target and the 3% tolerance are working criteria for this revision. We u
 2. Toggle **Hoses** to expose the drive. The yellow oil cap and dipstick loop, red terminal boot, intake manifold and electrical connectors have nonmetallic finishes. The rubber belt and hoses are rougher than the moulded parts. The black pulleys and spin-on oil filter are painted metal.
 3. Choose **Exhaust** to isolate the assembly. Toggle **Shield** to see the two pairs of runners join. Choose **Catalyst** to open the front of the can and inspect the ceramic channels between the two probes. Choose **Catalyst** again to restore the shell, or **Whole engine** to return. These inspection controls leave engine speed and sound unchanged.
 4. Use **Callouts**, **Turntable** and **Airflow** in Display to turn on the diagram aids. They start off to keep the assembled surfaces visible. The cylinder cutaway temporarily enables its own labels on larger displays and flow markers unless reduced motion is requested.
-5. With the engine assembled, turn on **Display → Callouts** to see the vehicle locator. The orange pointer marks the engine bay on a studio render based on the owner’s Impreza. In **Drive**, the rims track each axle and the rear lamp lights during braking and hill hold. On phones, scroll below the controls to see the car.
+5. On desktop the vehicle locator stays at the bottom left, including while changing modes, scrolling the controls and enlarging the engine. On smaller screens, turn on **Display → Callouts** with the engine assembled, then scroll below the controls. The pointer marks the engine bay on a render of the owner’s Impreza. In **Drive**, each rim follows its axle and the brake lamp responds to braking and hill hold.
 
 The front drive uses a six-rib belt with a modeled 1,769 mm pitch path. The alternator rotates at approximately 2.42 times crank speed. Tension is fixed and the air conditioning clutch stays open. The exterior uses geometry-based contact shading, which fades away as the engine comes apart.
 

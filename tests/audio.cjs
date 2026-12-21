@@ -121,6 +121,61 @@ assert.notDeepEqual(permitted, scalar({fcut: 1}));
   assert(d.charge[0] > 0, 'restart must not replay the idle gap');
 }
 
+// Send the starter command directly, before the first crossing or display frame.
+// A stopped stand can sleep without advancing simulation time.
+for (const sr of [44100, 48000, 96000]) {
+  const d = new WorkletDSP(sr), s = sim.create();
+  s.start();
+  const start = {...packet(s), live:true, events:[]};
+  d.set(start);
+  const onset = render(d, Math.round(.02 * sr)).findIndex(x => Math.abs(x) > 1e-5);
+  assert(onset >= 0 && onset < .018 * sr, 'starter should respond within 18 ms of its packet');
+  d.set({...start, time:.03, crank:0});
+  render(d, Math.round(.3 * sr));
+  assert.equal(d.t.crank, 0);
+  const restart = {...start, time:.03};
+  d.set(restart);
+  render(d, Math.round(.02 * sr));
+  assert.equal(d.t.crank, 1, 'fresh start at the parked timestamp');
+  d.set(restart);
+  assert.equal(d.timeline.frames.length, 0, 'duplicate starter packet must stay consumed');
+}
+
+// Model one long rendering stall during acceleration. Check the actual
+// playhead, and verify that catching up preserves every timed crank event.
+{
+  const sr = 48000, d = new WorkletDSP(sr), s = sim.create();
+  const expected = [], played = [], event = d.event;
+  d.event = function(i, k, r, period, e) {
+    played.push(e);
+    event.call(this, i, k, r, period, e);
+  };
+  s.idle();
+  d.set({...packet(s), live:true});
+  function step(dt) {
+    render(d, Math.round(dt * sr));
+    s.step(dt);
+    expected.push(...s.events.filter(e => e.type !== 'spark'));
+    const o = {...packet(s), live:true};
+    d.set(o);
+    d.set(o);
+    assert(d.timeline.step * sr <= 1.050001, 'recovery rate exceeds 5%');
+  }
+  const depth = () => d.timeline.latest - d.timeline.at;
+  for (let i = 0; i < 30; i++) step(.01);
+  assert(depth() < .020, 'steady live queue');
+  s.thr = 1;
+  step(.15);
+  assert(depth() > .14, 'exercise accumulated backlog');
+  for (let i = 0; i < 200; i++) step(.01);
+  assert(depth() < .060, 'stale throttle response after stall');
+  for (let i = 0; i < 150; i++) step(.01);
+  assert(depth() < .020, 'live queue failed to settle');
+  render(d, sr / 10);
+  assert(played.length && played.length === expected.length);
+  expected.forEach((e, i) => assert.equal(played[i], e));
+}
+
 for (const rate of [44100, 48000, 96000]) integration(rate, [1 / 60]);
 integration(48000, [1 / 120, 1 / 144, 1 / 12, 1 / 30, 1 / 60]);
 console.log('Audio checks passed');

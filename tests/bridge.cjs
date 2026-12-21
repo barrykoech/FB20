@@ -121,6 +121,16 @@ async function stereo(worklet){
 }
 (async()=>{
   for(const worklet of [true,false]){
+    const prepared=harness(worklet,FBDSP);
+    await prepared.sound.prepare();
+    assert.equal(prepared.ac.state,'suspended');
+    assert.equal(prepared.sound.started,false);
+    assert.equal(prepared.ramps.at(-1)[0],0);
+    prepared.sound.set({time:0,events:[{id:42}]});
+    await prepared.sound.init();
+    assert.equal(prepared.ac.state,'running');
+    assert.equal(prepared.sound.started,true);
+    assert.equal(prepared.render(128)[1][0],42,'first live packet must survive preparation');
     await lifecycle(worklet);
     await stereo(worklet);
   }

@@ -1,9 +1,9 @@
 /* FB20 teardown: sound output. AudioWorklet when the browser allows it, ScriptProcessor otherwise. */
 (function () {
 'use strict';
-const S = {ac: null, node: null, gain: null, dsp: null, ready: false, on: true, paused: false,
+const S = {ac: null, node: null, gain: null, dsp: null, ready: false, on: true, paused: false, armed: false,
   pending: [], resetting: false, timer: null};
-const canPost = () => S.ready && !S.paused && !S.resetting && S.ac.state === 'running';
+const canPost = () => S.armed && S.ready && !S.paused && !S.resetting && S.ac.state === 'running';
 function flush() {
   if (!canPost()) return;
   for (const o of S.pending) S.post(o);
@@ -20,7 +20,7 @@ function gate() {
   gain.cancelScheduledValues(now);
   gain.setValueAtTime(value, now);
   const quiet = S.paused || S.resetting;
-  gain.linearRampToValueAtTime(S.ready && S.on && !quiet ? 1 : 0, now + .012);
+  gain.linearRampToValueAtTime(S.armed && S.ready && S.on && !quiet ? 1 : 0, now + .012);
   if (quiet) S.timer = setTimeout(() => {
     if (S.resetting) {
       S.post({reset: true});
@@ -34,14 +34,25 @@ function snapshot(o) {
   // The simulation can reuse its events array next frame. postMessage already clones it.
   return o.events ? {...o, events: o.events.slice()} : {...o};
 }
-async function init() {
-  if (S.paused) return;
-  if (S.ac) { if (S.ac.state !== 'running') S.ac.resume().catch(() => {}); return; }
+// Build the audio graph once during loading. Keep it suspended and muted
+// until the starter gesture so the first press never waits on compilation.
+async function init(prepare=false) {
+  if (S.paused || (prepare && S.ac)) return;
+  if (S.ac) {
+    const first=!S.armed;
+    if (first) { S.armed=true; gate(); }
+    // A suspend request can still be in flight on an immediate first press.
+    if (first || S.ac.state !== 'running') return S.ac.resume().then(flush).catch(() => {});
+    flush();
+    return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   try { S.ac = new AC({latencyHint: 'interactive'}); } catch { return; }
   S.ac.onstatechange = flush;
-  if (S.ac.state === 'suspended') S.ac.resume().catch(() => {});
+  S.armed = !prepare;
+  if (prepare) S.ac.suspend().catch(() => {});
+  else if (S.ac.state === 'suspended') S.ac.resume().catch(() => {});
   S.gain = S.ac.createGain(); S.gain.gain.value = 0; S.gain.connect(S.ac.destination);
   const gears = {...window.FBSim?.GEARS, ...S.geometry};
   try {
@@ -101,11 +112,11 @@ function pause(p) {
   S.paused = p;
   if (!S.ac) return;
   gate();
-  if (!p) S.ac.resume().then(flush).catch(() => {});
+  if (!p && S.armed) S.ac.resume().then(flush).catch(() => {});
 }
 function setHeaders(headerLengths, intakeLengths, altRatio) {
   S.geometry = {headerLengths: {...headerLengths}, intakeLengths: {...intakeLengths}};
   if (Number.isFinite(altRatio) && altRatio > 0) S.geometry.altRatio = altRatio;
 }
-window.FBSound = {setHeaders, init, set, mute, pause, reset, get started() { return !!S.ac; }};
+window.FBSound = {setHeaders, prepare:()=>init(true), init, set, mute, pause, reset, get started() { return S.armed; }};
 })();

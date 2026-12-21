@@ -165,6 +165,12 @@ function create({s,onShift,onClutch,onBrake,onThrottle,onRoad,onOptions,onReset}
     write('driveHint',text);
     hintEl.classList.add('warn');
   }
+  function tach(){
+    if(!active)return;
+    write('driveSpeed',tenth(s.drive.kmh));
+    write('driveRPM',whole(s.rpm));
+    needle.style.transform='scaleX('+Math.min(1,s.rpm/7000).toFixed(3)+')';
+  }
   function update(now,paused){
     if(!active)return;
     const d=s.drive;
@@ -186,9 +192,7 @@ function create({s,onShift,onClutch,onBrake,onThrottle,onRoad,onOptions,onReset}
       Math.max(Math.abs(d.frontSlip),Math.abs(d.rearSlip))>.2?'Wheel slip':'';
     write('shiftCue',intervention||dragCue||'Drag or tap');
     $('shiftCue').classList.toggle('warn',!!intervention);
-    write('driveSpeed',tenth(d.kmh));
-    write('driveRPM',whole(s.rpm));
-    needle.style.transform='scaleX('+Math.min(1,s.rpm/7000).toFixed(3)+')';
+    tach();
     // While the clutch is open, the white mark on the tach shows the
     // speed of the selected gear. It never commands the throttle.
     const match=d.gear&&d.clutch>.2&&Math.abs(d.kmh)>8&&d.targetRPM>400;
@@ -266,7 +270,7 @@ function create({s,onShift,onClutch,onBrake,onThrottle,onRoad,onOptions,onReset}
   $('driveGrade').oninput=$('drivePayload').oninput=command(()=>
     onRoad(Number($('driveGrade').value),Number($('drivePayload').value)));
   $('driveReset').onclick=command(onReset);
-  return {mode,hint,update};
+  return {mode,hint,update,tach};
 }
 
 if(typeof module!=='undefined'&&module.exports)module.exports={create};

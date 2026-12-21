@@ -157,3 +157,12 @@ assert.equal(s.events.length, 0);
 s.start(); s.step(0.5);
 assert.ok(s.events.length && s.events.every(e => e.angle > angle + 135));
 console.log('Physics passed. Identical crank events at 10, 30, 60 and 144 Hz. Free revs, dyno, cuts and service verified.');
+
+// The cold idle bypass must not close faster than light pedal adds air.
+for(const [mode,pedal,deadline] of [['drive',.10,.5],['drive',.22,.205],['free',.22,.13]]){
+  const s=sim.create(null,{start:'cold',ambient:10});
+  s.selectMode(mode);s.start();s.step(4);
+  const rpm=s.rpm,plate=s.plate;
+  s.thr=pedal;s.step(deadline);
+  assert(s.plate>plate&&s.rpm>rpm+(pedal===.1?50:100),mode+' cold tip-in');
+}

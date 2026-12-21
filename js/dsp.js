@@ -217,13 +217,17 @@ class FBDSP {
       return;
     }
     const start = o.events.length ? Math.min(o.time, o.events[0].time) : o.time;
-    // Re-anchor after an extended interval without crossings, e.g. a restart after shutdown.
-    if (!this.timeline || (!this.timeline.frames.length && start - this.timeline.latest > 0.25)) {
+    // The parked clock can resume at the very same sample as the last off packet.
+    // Accept that starter edge only once, after the preceding queue has drained.
+    const old = this.timeline, prev = old?.prev;
+    const restart = o.live && o.crank && !o.events.length && prev && !prev.crank &&
+      !prev.on && !prev.rpm && !prev.vehicle && o.time >= old.latest;
+    if (!old || (!old.frames.length && (restart || start - old.latest > 0.25))) {
       this.charge.fill(0);
       this.bark.fill(0);
-      // Allow one or two animation frames of jitter. The playhead never runs past the latest
-      // engine time, so even a late batch retains the original spacing of every crossing.
-      this.timeline = {frames: [], prev: null, at: start - 0.032, start, index: 0, latest: -Infinity,
+      // Live packets arrive every 10 ms. Keep 6 ms of jitter margin there,
+      // retaining the original timing for offline renders and slower senders.
+      this.timeline = {frames: [], prev: null, at: start - (o.live ? .016 : .032), start, index: 0, latest: -Infinity,
         step: 1 / this.sr, gap: 0};
     }
     const q = this.timeline;
@@ -231,9 +235,11 @@ class FBDSP {
     const dt = o.time - q.latest;
     q.latest = o.time;
     q.frames.push(o);
-    // Recover gently from excess buffering after a slow frame. Never skip over engine events.
-    const excess = o.time - q.at - Math.max(0.05, dt + 0.012);
-    q.step = (1 + Math.min(0.02, Math.max(0, excess) * 0.5)) / this.sr;
+    // A blocked main thread can leave a long queue behind. Compress just
+    // the excess buffered time, without dropping or replaying crossings.
+    const reserve = o.live ? Math.max(.016, dt + .006) : Math.max(.05, dt + .012);
+    const excess = Math.max(0, o.time - q.at - reserve);
+    q.step = (1 + (o.live ? Math.min(.05, excess * 2) : Math.min(.02, excess * .5))) / this.sr;
   }
   playback() {
     const q = this.timeline;

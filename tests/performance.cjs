@@ -73,3 +73,38 @@ frames.hide(true);frames.wake();assert.equal(callbacks.size,0);
 active=false;frames.hide(false);paint();assert.ok(frames.resting);
 assert.deepEqual(first,[true,true,false,true]);
 console.log('Adaptive quality, demand rendering and identical Eco crank events and audio passed at 60/90/120 Hz.');
+
+// Rate changes and input edges share one cursor. A 4 ms tip-in can be
+// shorter than a rendered frame, but it still has to reach the ECU.
+{
+  const {engineClock,mountRoll}=require('../js/performance.js');
+  const s=sim.create();s.idle();
+  let time=0,tick=null;
+  const cursor=engineClock(dt=>s.step(dt),()=>time,(fn,ms)=>{
+    assert.equal(ms,10);assert.equal(tick,null);tick=fn;return 1;
+  },id=>{assert.equal(id,1);tick=null});
+  cursor.active(true);cursor.active(true);
+  time=10;tick();cursor.flush();
+  time=13;cursor.flush();s.thr=1;
+  time=17;cursor.flush();s.thr=0;assert(s.thS>.08);
+  time=20;tick();assert.equal(s.time,.02);
+  time=130;cursor.flush(10);tick();assert.equal(s.time,.13);
+  cursor.active(false);assert.equal(tick,null);
+  time=4130;cursor.flush();cursor.active(true);
+  time+=10;tick();assert.equal(s.time,.14);
+  cursor.active(false);
+  const auto=create();
+  assert(!auto.observe(.08));assert(!auto.observe(.08));assert(auto.observe(.08));
+  assert(!auto.settings(1280,720,1).shadows);
+  s.halt();assert.equal(mountRoll(s),0);
+  s.start();
+  let peak=0,physical=0;
+  for(let i=0;i<3000;i++){
+    if(i===1800)s.thr=1;
+    s.step(1/sim.HZ);
+    peak=Math.max(peak,Math.abs(mountRoll(s)));
+    physical=Math.max(physical,Math.abs(s.roll));
+  }
+  assert(peak>physical*1.45&&peak<=1.65*Math.PI/180);
+}
+console.log('Live timer, short taps, pause, adaptive startup and displayed mount travel passed.');

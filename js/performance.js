@@ -7,9 +7,9 @@ function create({small=false,force=false}={}){
   // Handsets retain the original shadow-free path with baked contact shading.
   const best=small&&!force?2:0;
   let mode=force?'quality':'auto',level=best,good=0,wait=0,ms=0,count=0;
-  let next=0,restoreAfter=4;
+  let next=0,restoreAfter=4,slow=0;
   function invalidate(){
-    ms=count=good=wait=next=0;restoreAfter=4;
+    ms=count=good=wait=next=slow=0;restoreAfter=4;
   }
   function select(value){
     mode=force?'quality':['quality','battery'].includes(value)?value:'auto';
@@ -19,6 +19,14 @@ function create({small=false,force=false}={}){
   function observe(dt){
     // Ignore first-paint shader compilation, pauses and background throttling.
     if(mode!=='auto'||dt<=0||dt>.25)return false;
+    // Avoid spending the first second of cranking in an unsustainable
+    // shadow and occlusion pass. One compilation hitch is not enough.
+    slow=dt>.042 ? slow+1 : 0;
+    if(slow>=3&&level<2){
+      level=2;
+      invalidate();
+      return true;
+    }
     if(wait<.32){wait+=dt;return false}
     ms+=dt*1000;
     count++;
@@ -85,7 +93,38 @@ function scheduler(frame,request,cancel){
   }
   return {wake,hide,get resting(){return resting}};
 }
-const api={create,scheduler};
+// Keep audio and crank events moving between WebGL frames. An input edge
+// integrates the old pedal position up to its timestamp, including short taps.
+// Timers and frames share one monotonic cursor, never two physics clocks.
+function engineClock(step,now=()=>performance.now(),start=setInterval,stop=clearInterval){
+  let id=null,cursor=0;
+  function flush(minimum=0){
+    if(id===null)return;
+    const time=now(),ms=time-cursor;
+    if(ms<=0||ms<minimum)return;
+    cursor=time;
+    step(ms/1000,time);
+  }
+  function active(run){
+    if(run&&id===null){
+      cursor=now();
+      id=start(()=>flush(1),10);
+    }else if(!run&&id!==null){
+      stop(id);id=null;
+    }
+  }
+  return {active,flush,get running(){return id!==null}};
+}
+
+// Exaggerate mount travel only in the displayed pose. Keep a faint
+// once-per-cycle tremor at low rpm and avoid fast strobing at high rpm.
+function mountRoll(s){
+  const deg=Math.PI/180,phase=s.angle*deg*.5;
+  const pulse=s.burn?Math.min(1,s.rpm/600)*Math.max(0,1-s.rpm/2900)*
+    (.14+.08*s.thermal.cold+.12*s.load)*Math.sin(phase):0;
+  return 1.65*deg*Math.tanh((2.05*s.roll/deg+pulse)/1.65);
+}
+const api={create,scheduler,engineClock,mountRoll};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.FBPerformance=api;
 })();

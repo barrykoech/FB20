@@ -76,7 +76,10 @@ const trim = Array.from({length: LIMIT / 100 + 1}, (_, i) => balancedPlate(100 *
 function throttlePlate(pedal, rpm, flare, dyno, thermal) {
   const idle=thermal.idlePlate+flare*thermal.flarePlate;
   // A warm-up schedule acts on idle air only, fading as the pedal opens.
-  const blend=sat(pedal*5);
+  // Near cold idle a small pedal movement must add air before tapering
+  // off the warm-up bypass. Keep the calibrated curve above idle.
+  const nearIdle=sat((thermal.idleTarget+650-rpm)/550),travel=sat(pedal*5);
+  const blend=travel+(sat(pedal*pedal*12)-travel)*nearIdle;
   const base=idle+(IDLE_PLATE-idle)*blend;
   const request=clamp(base+(1-base)*Math.pow(pedal,PEDAL_EXP),.02,1);
   if (dyno) return request;
@@ -248,7 +251,7 @@ function create(pressure,options) {
     const r = s.rpm, a0 = s.angle, adv0 = s.adv, was = valveEvents(s);
     s.time = ++ticks / HZ;
     s.stT += H;
-    s.thS = lag(s.thS, sat(s.thr), 16);
+    s.thS = lag(s.thS, sat(s.thr), s.thr>s.thS ? 32 : 16);
     const t=thermal,driving=s.mode==='drive';
     if(driving&&s.st==='crank'&&drive.clutch<.78)s.stop();
     if(s.st==='crank'){
