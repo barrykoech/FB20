@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FB20 · Photo comparison · Rev 11</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeede9;color:#1b1c1e;font:15px/1.46 Archivo,Arial,sans-serif}
+main{max-width:1240px;margin:auto;padding:clamp(14px,3vw,36px)}
+header,.row,nav{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header{border-bottom:1px solid #bfbdba;padding-bottom:16px;margin-bottom:20px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,3.3vw,38px);letter-spacing:-.04em;line-height:1.2}h2{font-size:22px;letter-spacing:-.025em}
+small,.num,button,output{font:500 13px/1.4 "IBM Plex Mono",monospace}small{letter-spacing:.07em;text-transform:uppercase;color:#636262}em{font-style:normal;color:#bf390c}button{border:1px solid #aaa9a4;cursor:pointer;background:transparent;color:inherit;padding:8px 14px}button+button{margin-left:-1px}button[aria-pressed=true]{color:#fff;background:#1b1c1e;border-color:#1b1c1e}button:hover:not([aria-pressed=true]){background:#dad9d4}
+button:focus-visible,input:focus-visible{outline:3px solid #e35324;outline-offset:2px;z-index:3}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,32%);gap:clamp(16px,2.7vw,38px)}
+#viewer{width:100%;margin:auto;border:1px solid #c4c2bd;position:relative;background:white;aspect-ratio:1;--split:50%;user-select:none;touch-action:pan-y;cursor:ew-resize;overflow:hidden}
+canvas,#photo,svg{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#photo{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#divider{position:absolute;top:0;bottom:0;left:var(--split);height:100%;width:2px;background:#ff5020;pointer-events:none}
+#divider span{position:absolute;top:50%;transform:translate(-48%,-50%);font:22px/1.45 Arial;text-align:center;background:#ff5020;color:white;width:34px;border-radius:50%;box-shadow:0 1px 6px #0003}
+#busy{position:absolute;bottom:14px;left:14px;background:#222;color:white;padding:7px 12px}
+#slider{width:100%;margin:13px 0;accent-color:#d84010;cursor:ew-resize}
+#images{align-self:start;width:100%;max-width:max(490px,calc(100vh - 211px));margin:0 auto}
+#images.angled{max-width:none}aside p{color:#545556;margin:6px 0 12px;font-size:14px}
+#items{border-top:1px solid #c5c4be;margin-bottom:14px}
+#items button{width:100%;display:flex;justify-content:space-between;border:0;border-bottom:1px solid #d5d4cf;margin:0;padding:6px 4px;font:14px/1.33 Archivo,Arial,sans-serif;text-align:left;align-items:center;gap:8px}
+#items span{font:500 13px/1.33 "IBM Plex Mono",monospace}
+#items .out{color:#b22b00;font-weight:650}#items button[aria-pressed=true]{color:#fff}
+.note{font-size:14px;color:#515256;padding:14px 0 0;margin-top:18px;border-top:1px solid #c5c4be}
+.key{font-size:13px;display:flex;gap:16px;flex-wrap:wrap}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:#087080}.sq{background:#dc430d;border-radius:0}
+#caption{font-size:14px;min-height:3em;margin-top:10px;color:#525251}
+@media(max-width:770px){section{display:block}#images{max-width:none}aside{margin-top:16px}#items button{padding:9px 2px}button{padding:7px 11px}header{margin-bottom:14px}#images .row{flex-wrap:wrap}.key{gap:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><small><em>FB20</em> &nbsp; / &nbsp; Revision 11</small><h1>Photo comparison</h1></div>
+<nav aria-label="View"><button data-view="1">Front</button><button data-view="0">Top</button><button data-view="2">Three-quarter</button></nav>
+</header>
+<section>
+<div id="images">
+<div id="viewer">
+<canvas id="engine" aria-label="FB20 model aligned with the reference camera"></canvas>
+<img id="photo" alt="Engine reference">
+<div id="divider"><span>↔</span></div>
+<svg id="markers" aria-hidden="true"></svg>
+<div id="busy" role="status">Building the engine…</div>
+</div>
+<input type="range" id="slider" aria-label="Photo coverage" min="0" max="100" value="50">
+<div class="row">
+<nav aria-label="Comparison"><button data-size="100">Photo</button><button data-size="50">Split</button><button data-size="0">Model</button></nav>
+<div class="key"><span><i class="dot"></i>Photo point</span><span><i class="dot sq"></i>Model point</span></div>
+</div>
+<p id="caption"></p>
+</div>
+<aside>
+<div class="row"><h2>Feature positions</h2><output id="count"></output></div>
+<p>Choose a feature to show both points. The distance between them is expressed as a percentage of the engine’s width in the photo. Orange rows exceed 3%.</p>
+<div id="items"></div>
+<p id="result"></p>
+</aside>
+</section>
+<div class="note">Each view uses six separate camera alignment points. The same three photos informed the model’s design. These checks describe placement only. They cannot establish the accuracy of materials, internal dimensions, exhaust routing or sound.</div>
+</main>
+<script src="vendor/three-r186.min.js"></script>
+<script src="js/kit.js"></script>
+<script src="js/look.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/heads.js"></script>
+<script src="js/exhaust.js"></script>
+<script src="js/model.js"></script>
+<script>
+'use strict';
+const refs=/*REFERENCE_DATA*/null;
+const $=id=>document.getElementById(id);
+const labels={idler:'Idler pulley',tensioner:'Belt tensioner',pump:'Water pump',rightEx:'Right exhaust cam cap',leftEx:'Left exhaust cam cap',cap:'Oil filler cap',filterTop:'Oil filter',positive:'Charging terminal',dip:'Dipstick handle',hoseTop:'Upper radiator hose',hoseBottom:'Lower radiator hose',switch:'Oil pressure switch',acSocket:'A/C socket',coil2:'Cylinder 2 ignition coil',coil4:'Cylinder 4 ignition coil',plug:'Main harness plug',coolantReturn:'Coolant return',beltAlt:'Belt over alternator',tenBody:'Tensioner housing',topFL:'Plenum front left',topFR:'Plenum front right',topRL:'Plenum rear left',topRR:'Plenum rear right',elbowLR:'Left rear runner',elbowRF:'Right front runner'};
+const notes=[
+  'The upper hose is a flexible free end. The simulator routes it in front of the rotating drive for clearance.',
+  'Drag the divider over the engine. The model retains the naturally aspirated intake and exhaust. The reference has additional external plumbing.',
+  'The radiator hoses are removed in this view. The exhaust cam caps stay centred on their shafts. The engine stand is excluded.'
+];
+const checks=(refs||[]).flatMap(r=>r.checks),passed=checks.filter(c=>c.error<=3).length;
+$('result').textContent='All views combined · '+passed+' of '+checks.length+' positions fall within 3% of the reference width ('+(100*passed/checks.length).toFixed(1)+'%).';
+let active=1,sel=null,render;
+function reveal(n){
+  const v=Math.max(0,Math.min(100,Math.round(n)));
+  $('viewer').style.setProperty('--split',v+'%');
+  $('divider').hidden=v===0||v===100;
+  $('slider').value=v;
+  for(const b of document.querySelectorAll('[data-size]'))b.setAttribute('aria-pressed',+b.dataset.size===v);
+}
+function mark(c){
+  sel=c;
+  const svg=$('markers');
+  for(const b of $('items').children)b.setAttribute('aria-pressed',b.dataset.point===c?.id);
+  if(!c){svg.replaceChildren();return}
+  const [x,y]=c.photo,[u,v]=c.mesh;
+  svg.innerHTML='<g fill="none" stroke="white" stroke-width="3"><circle cx="'+x+'" cy="'+y+'" r="'+refs[active].width*.03+'" stroke="#136475" stroke-dasharray="5 4" fill="#08708015"/><line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="#212121"/><circle cx="'+x+'" cy="'+y+'" r="10" fill="#087080"/><rect x="'+(u-7)+'" y="'+(v-7)+'" width="14" height="14" fill="#dc430d"/></g>';
+}
+function select(i){
+  active=i;
+  const {checks,image,pose}=refs[i],height=pose[7]*2;
+  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',+b.dataset.view===i);
+  $('viewer').style.aspectRatio='1000 / '+height;
+  $('images').classList.toggle('angled',i===2);
+  $('markers').setAttribute('viewBox','0 0 1000 '+height);
+  $('photo').src=image;
+  $('caption').textContent=notes[i];
+  $('count').textContent=checks.filter(c=>c.error<=3).length+' / '+checks.length+' in range';
+  $('items').replaceChildren(...checks.map(c=>{
+    const b=document.createElement('button');b.dataset.point=c.id;
+    b.innerHTML=labels[c.id]+'<span>'+c.error.toFixed(2)+'%</span>';
+    b.classList.toggle('out',c.error>3);b.onclick=()=>mark(sel===c?null:c);return b;
+  }));
+  mark(null);
+  if(render)render();
+}
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>select(+b.dataset.view);
+for(const b of document.querySelectorAll('[data-size]'))b.onclick=()=>reveal(+b.dataset.size);
+$('slider').oninput=e=>reveal(e.target.value);
+function drag(e){
+  const el=$('viewer'),rect=el.getBoundingClientRect();
+  if(e.type==='pointerdown')el.setPointerCapture(e.pointerId);
+  if(el.hasPointerCapture(e.pointerId))reveal((e.clientX-rect.left)*100/rect.width);
+}
+$('viewer').onpointerdown=$('viewer').onpointermove=drag;
+if(!refs)$('busy').textContent='Open the comparison built with the three original images.';
+else{
+  select(1);reveal(50);
+  (async()=>{
+    const {ren,scene,cam}=FBLook.setup($('engine'),false);
+    ren.setPixelRatio(1);
+    const m=await FBModel.build();
+    scene.add(m.ENG);FBLook.bakeContacts(m);FBLook.fieldWeight.value=1;
+    render=()=>{
+      const [yaw,pitch,roll,s,u,v,k,cy]=refs[active].pose;
+      const {sin,cos,atan}=Math;
+      const right=new THREE.Vector3(cos(yaw),0,-sin(yaw));
+      const back=new THREE.Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch));
+      const up=new THREE.Vector3().crossVectors(back,right);
+      const X=right.clone().multiplyScalar(cos(roll)).addScaledVector(up,sin(roll));
+      const Y=up.clone().multiplyScalar(cos(roll)).addScaledVector(right,-sin(roll));
+      cam.position.copy(back).multiplyScalar(1/k).addScaledVector(X,(500-u)/s).addScaledVector(Y,(v-cy)/s);
+      cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,back));
+      cam.fov=360/Math.PI*atan(cy*k/s);cam.aspect=500/cy;
+      cam.near=Math.max(1,1/k-90);cam.far=1/k+90;cam.updateProjectionMatrix();
+      m.P.radiator.g.visible=active!==2;
+      ren.setSize(1000,cy*2,false);
+      ren.render(scene,cam);
+    };
+    render();$('busy').hidden=true;
+  })().catch(err=>{$('busy').textContent='Unable to render the model. Open this file in a WebGL 2 browser.';console.error(err)});
+}
+</script>
+</body>
+</html>

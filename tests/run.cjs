@@ -1,0 +1,7 @@
+'use strict';
+const run = require('node:child_process').execFileSync;
+const geometry=['mechanical','heads','section','intake','accessories','exhaust','exterior','geometry','detail'].flatMap(name=>[[name],[name,'.55']]);
+for(const args of [['physics'],['drivetrain'],['refinement'],['traction'],['driver'],['drive-audio'],['thermal'],['thermal-audio'],['vapor'],['instruments'],['cycle'],['audio'],['acoustics'],['bridge'],['pages'],['performance'],['volume'],['photos'],...geometry]){
+  const [name,...flags]=args;
+  run(process.execPath,[require.resolve('./'+name+'.cjs'),...flags],{stdio:'inherit'});
+}

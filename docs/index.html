@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FB20 Flat-4 Teardown Simulator · Phase 5.5</title>
+<meta name="description" content="An interactive FB20 boxer engine with cold starts, live thermal instruments, five-speed manual AWD drivetrain, sound mixer, virtual dynamometer and hand-cranked teardown.">
+<style>@font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-display:swap;src:url(assets/archivo-latin-standard-normal.e3a28eade21a900c.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(assets/ibm-plex-mono-latin-400-normal.7ced53420784c93c.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(assets/ibm-plex-mono-latin-500-normal.6e618344335cc436.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(assets/ibm-plex-mono-latin-600-normal.cecb8f0bc58b996a.woff2) format("woff2")}
+</style>
+<script defer src="assets/three.3611f914311fa26b.js"></script>
+<script defer src="assets/fb20.a8aedb1af9c4a2fc.js"></script>
+<link rel="license" href="LICENSES.txt">
+<script>try{const t=localStorage.getItem('fb20-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9e8e4,#0b0c0e);--pan:light-dark(#f2f1ee,#131417);--ink:light-dark(#17181b,#e8e7e2);--mute:light-dark(#6a6d73,#8f9299);
+  --line:light-dark(#cdcac3,#2a2c31);--g1:light-dark(rgba(23,24,27,.05),rgba(232,231,226,.04));--g2:light-dark(rgba(23,24,27,.1),rgba(232,231,226,.08));
+  --acc:#ff4f1f;--acct:light-dark(#c4380f,#ff7449);--tint:light-dark(rgba(255,79,31,.08),rgba(255,79,31,.12));
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:Archivo,system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 var(--mono);overflow:hidden}
+[hidden]{display:none!important}
+button,input,output{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.cap{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+
+/* ---------- the grid: 1px rules come from the gap over a line-coloured ground ---------- */
+.app{height:100%;display:grid;gap:1px;background:var(--line);
+  grid-template-columns:300px minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr) auto auto auto;
+  grid-template-areas:"top top top" "left stage right" "left bar right" "left strip right" "foot foot foot"}
+.app>*{background:var(--pan)}
+.top{grid-area:top}.left{grid-area:left}.stage{grid-area:stage}.right{grid-area:right}.bar{grid-area:bar}.strip{grid-area:strip}.foot{grid-area:foot}
+
+/* ---------- top strip ---------- */
+.top{display:flex;align-items:stretch;flex-wrap:wrap}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:14px 20px;align-self:center}
+h1{flex:none;font:600 22px/1.1 var(--mono);letter-spacing:.06em;margin:0}
+.brand p{margin:0;font:16px var(--sans);color:var(--mute)}
+.reads{display:flex;margin-left:auto}
+.rd{padding:10px 18px;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;min-width:108px}
+.rd>span{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+.rd b{font:500 19px/1.3 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rd b small{font-size:13px;color:var(--mute);margin-left:4px;font-weight:400}
+#vRpm,#vSt{color:var(--acct)}
+.seg{display:flex;align-items:center;padding:0 16px;border-left:1px solid var(--line)}
+.seg button{min-height:34px;padding:0 10px;border:1px solid var(--line);background:none;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.seg button+button{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--pan);border-color:var(--ink)}
+
+/* ---------- panels ---------- */
+.left,.right{overflow:auto;overscroll-behavior:contain}
+.left{display:flex;flex-direction:column}
+.pn,.rs{flex:none;padding:12px 16px 14px;background:var(--pan)}
+.pn+.pn,.rs+.rs{border-top:1px solid var(--line)}
+.ph{display:flex;align-items:baseline;gap:6px;margin:0 0 10px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.ph>b{flex:none;font-weight:400;white-space:nowrap}.ph>b::after{content:" /"}
+.ph h2{font:inherit;margin:0;white-space:nowrap;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.ph>span,.ph>output{flex:0 100 auto;margin-left:auto;padding-left:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{margin:8px 0 0;font-size:13px;color:var(--mute)}
+.sub b{color:var(--ink);font-weight:500}
+.vrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bigv b{font:500 34px/1 var(--mono);color:var(--acct);font-variant-numeric:tabular-nums}
+.bigv small{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-left:6px}
+.lim{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+.lim b{color:var(--ink);font-weight:500}
+
+#dial{display:block;width:156px;height:auto;margin:-4px auto 4px}
+#dial .d0{fill:none;stroke:var(--ink);stroke-width:1.2}
+#dial .dr{fill:none;stroke:var(--acc);stroke-width:5}
+#dial .dv{fill:none;stroke:var(--acc);stroke-width:2;stroke-dasharray:0 1;opacity:.6}
+#dial .tk{stroke:var(--ink);stroke-width:1}#dial .tk.mj{stroke-width:1.8}
+#dial text{font:400 16px var(--mono);fill:var(--mute);text-anchor:middle;dominant-baseline:middle}
+#dial .nd{fill:var(--acc)}#dial .hb{fill:var(--pan);stroke:var(--ink);stroke-width:1.5}
+
+#man{width:100%;height:auto;display:block;margin-bottom:6px}
+#man .ax{stroke:var(--ink);stroke-width:1.2}#man .tk{stroke:var(--ink);stroke-width:1}
+#man text{font:400 13px var(--mono);fill:var(--mute)}
+#man .vf{fill:var(--acc);opacity:.22}#man .nd{fill:var(--acc)}#man .nl{stroke:var(--acc);stroke-width:1.6}
+
+.out2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.out2>div{padding:0 12px}.out2>div:first-child{padding-left:0}.out2>div+div{border-left:1px solid var(--line)}
+.out2>div>span{display:block;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.out2 .bigv b{color:var(--ink);font-size:30px}
+.out2 i{display:block;font-style:normal;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-top:2px}
+
+.cyls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid var(--ink)}
+.cy{position:relative;padding:6px 0 9px;text-align:center}
+.cy+.cy{border-left:1px solid var(--line)}
+.cy b{display:block;font:500 18px/1.2 var(--mono)}
+.cy .st{display:block;font-size:13px;letter-spacing:.06em;color:var(--mute)}
+.cy .br{position:absolute;left:0;right:0;bottom:0;height:3px}
+.cy .br i{display:block;height:100%;width:0;background:var(--acc)}
+.cy.pw{background:var(--acc);color:#fff}.cy.pw .st{color:#fff}.cy.pw .br i{background:#fff}
+
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:22px;margin-top:-10px;border:0;background:var(--acc)}
+input[type=range]::-moz-range-track{height:2px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:0;background:var(--acc)}
+.hrow{display:grid;grid-template-columns:auto minmax(0,1fr) 3.6em;align-items:center;gap:12px}
+.hrow output{text-align:right;font:500 16px var(--mono)}
+
+.pre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid var(--ink)}
+.pre button{min-height:56px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px}
+.pre button+button{border-left:1px solid var(--line)}
+.pre button b{font-size:13px;font-weight:400;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.pre button span{font:600 17px var(--mono);font-variant-numeric:tabular-nums}
+.pre button:hover{background:var(--g1)}
+.pre button[aria-pressed=true]{background:var(--acc);color:#fff}.pre button[aria-pressed=true] b{color:#fff}
+
+/* ---------- 07: pedal, start bar and throttle ---------- */
+.p07{position:sticky;bottom:0;margin-top:auto;border-top:1px solid var(--line);z-index:2;box-shadow:0 -10px 18px -14px rgba(0,0,0,.3)}
+.acc{display:grid;grid-template-columns:80px minmax(0,1fr);gap:12px;align-items:start}
+.ped{display:block;width:80px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.ped svg{display:block;width:100%;height:auto}
+.stc{display:flex;flex-direction:column;gap:8px}
+.start{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:0 12px;border:0;background:var(--acc);color:#fff;text-align:left;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.start .fill{position:absolute;inset:0;background:rgba(0,0,0,.24);transform-origin:left center;transform:scaleX(0)}
+.start svg{position:relative;flex:none;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6}
+.start svg .sol{fill:currentColor;stroke:none}
+.start .i-stop{display:none}.start.run .i-play{display:none}.start.run .i-stop{display:inline}
+.start b{position:relative;font:500 15px var(--mono);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.start:active{filter:brightness(.94)}
+.start.run{background:none;color:var(--acct);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.sth{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);height:2.8em;overflow:hidden}
+.sth.warn{color:var(--acct)}
+.tv{display:flex;align-items:baseline;gap:8px}
+.tv output{font:500 40px/1 var(--mono);color:var(--acct);font-variant-numeric:tabular-nums}
+.tv .u{font:500 30px/1 var(--mono);color:var(--acct)}
+.tv .l{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.tb{height:10px;border:1.5px solid var(--ink);overflow:hidden}
+.tb i{display:block;height:100%;width:0;background:var(--acc)}
+
+/* ---------- stage on a drawing grid ---------- */
+.stage{position:relative;overflow:hidden;background-color:var(--bg);
+  background-image:linear-gradient(var(--g2) 1px,transparent 1px),linear-gradient(90deg,var(--g2) 1px,transparent 1px),linear-gradient(var(--g1) 1px,transparent 1px),linear-gradient(90deg,var(--g1) 1px,transparent 1px);
+  background-size:120px 120px,120px 120px,24px 24px,24px 24px;background-position:-1px -1px}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl.drag{cursor:grabbing}#gl.hov{cursor:pointer}
+#leads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#leads line{stroke:var(--ink);stroke-width:1;opacity:.6}
+#leads circle{fill:var(--pan);stroke:var(--ink);stroke-width:1.2}
+#leads .on line,#leads .on circle{stroke:var(--acc);opacity:1}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:0 2px 3px;border-bottom:1px solid var(--ink);white-space:nowrap;will-change:transform;
+  text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 6px var(--bg)}
+.lab b{color:var(--mute);font-weight:400;margin-right:7px}
+.lab.on{border-color:var(--acc);color:var(--acct)}
+.mk{position:absolute;width:14px;height:14px;border:0 solid var(--ink);opacity:.5;pointer-events:none}
+.mk.a{left:8px;top:8px;border-width:1px 0 0 1px}.mk.b{right:8px;top:8px;border-width:1px 1px 0 0}
+.mk.c{left:8px;bottom:8px;border-width:0 0 1px 1px}.mk.d{right:8px;bottom:8px;border-width:0 1px 1px 0}
+.fig{position:absolute;left:22px;top:16px;max-width:min(62%,560px);pointer-events:none;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.fig b{display:block;font-weight:400}
+.step{margin:10px 0 0;font:600 16px var(--sans);letter-spacing:0;text-transform:none;color:var(--ink)}
+.step span{color:var(--acct)}
+.cyc{margin:2px 0 0;font-size:13px;letter-spacing:0;text-transform:none;color:var(--ink);font-variant-numeric:tabular-nums}
+.tr{position:absolute;right:22px;top:16px;max-width:36%;text-align:right;pointer-events:none;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.tr b{display:block;font-weight:400}
+.msg{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 16px;font-size:15px;color:var(--mute);pointer-events:none;text-align:center}
+.sound{position:absolute;right:22px;top:68px;margin:0;padding:8px 10px;font-size:13px;letter-spacing:.04em;background:var(--pan);border:1px solid var(--acc);color:var(--acct)}
+.card{position:absolute;right:16px;bottom:58px;width:min(340px,calc(100% - 32px));background:var(--pan);border:1.5px solid var(--ink);padding:10px 14px 14px;z-index:4}
+.card .asmn{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.card .asmn b{color:var(--acct);font-weight:500;margin-right:8px}
+.card h3{font:700 21px/1.1 var(--sans);font-stretch:108%;margin:4px 40px 6px 0}
+.card p{margin:0;font:15px/1.45 var(--sans)}
+.card .sp{margin-top:8px;font-size:13px;color:var(--acct)}
+.card .x{position:absolute;top:2px;right:2px;width:40px;height:40px;border:0;background:none;font-size:22px;color:var(--mute)}
+.btn{min-height:40px;padding:0 12px;border:1px solid var(--line);background:none;font-size:13px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--pan);border-color:var(--ink)}
+.card .iso{margin-top:12px}
+
+/* ---------- vehicle locator, drawn straight on the grid ---------- */
+.car{grid-area:stage;align-self:end;justify-self:start;position:relative;z-index:3;margin:0 0 14px 20px;width:clamp(230px,31%,340px);background:none!important;pointer-events:none}
+.car svg{display:block;width:100%;height:auto}
+.car figcaption{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.car figcaption span small{display:block;letter-spacing:0;text-transform:none;white-space:nowrap}
+.car figcaption i{font-style:normal;color:var(--acct);white-space:nowrap}
+.car .ol{fill:none;stroke:light-dark(#7b8189,#5f656e);stroke-width:1}
+.car .wl{fill:#121315}.car .ln{fill:none;stroke:#7e848c;stroke-width:.7;opacity:.75}
+.car .cr{fill:none;stroke:#fff;stroke-width:1.3}.car .cr2{fill:none;stroke:#8a9098;stroke-width:.7;opacity:.55}
+.car .gl{fill:url(#cg)}.car .bk{fill:#121417}.car .ty{fill:#1b1c1f}.car .sw{fill:none;stroke:#34363b;stroke-width:1.2}
+.car .rb{fill:#2b2d31}.car .ro{fill:#8c9096;stroke:#6b6f76;stroke-width:.6}.car .hat{fill:#666a71}
+.car .cal{fill:#f26a1b;stroke:#a8460f;stroke-width:.6}
+.car .spk line{stroke:#0b0c0e;stroke-width:3.4;stroke-linecap:round}
+.car .spk2 line{stroke:#3d4148;stroke-width:.6}
+.car .lip{fill:none;stroke:#0b0c0e;stroke-width:2.4}.car .lip2{fill:none;stroke:#555a61;stroke-width:.6}
+.car .hub{fill:#0b0c0e}.car .nut{fill:#3a3d43}
+.car .bay{fill:var(--acc);fill-opacity:.08;stroke:var(--acc);stroke-width:1.4;stroke-dasharray:5 3}
+.car .eng{fill:var(--acc);opacity:.55}
+
+/* ---------- right column ---------- */
+.as{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:38px;padding:4px 4px;border:0;background:none;text-align:left;font-size:13px}
+.as .c,.pt .c{color:var(--mute);letter-spacing:.06em}
+.as .nm{font:500 16px var(--sans)}
+.as .ct{color:var(--mute);font-variant-numeric:tabular-nums}
+.as:hover{background:var(--g1)}
+.as[aria-pressed=true]{background:var(--tint)}.as[aria-pressed=true] .nm,.as[aria-pressed=true] .c{color:var(--acct)}
+.tgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0 -16px 0 -16px;border-left:0}
+.tg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:4px 10px 4px 14px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;font:14px var(--sans)}
+.tg:nth-child(2n){border-right:0}
+.tg input{-webkit-appearance:none;appearance:none;flex:none;width:15px;height:15px;margin:0;border:1.5px solid var(--mute);background:none;cursor:pointer}
+.tg input:checked{background:var(--acc);border-color:var(--acc)}
+.tg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg em{font:13px var(--mono);font-style:normal;letter-spacing:.08em;color:var(--mute)}
+.tg em::after{content:"OFF"}
+.tg input:checked~span,.tg input:checked~em{color:var(--acct)}
+.tg input:checked~em::after{content:"ON"}
+.tg:has(input:checked){background:var(--tint)}
+.tg:hover{background:var(--g1)}
+.graphics{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);width:100%;padding:0 8px 0 12px;font:14px var(--sans)}
+.graphics select{flex:1;border:0;min-height:44px;background:transparent;color:var(--acct);font:500 13px var(--sans);cursor:pointer}
+.graphics select option{background:var(--pan);color:var(--ink)}
+.graphics:hover{background:var(--g1)}
+#renderState{font-variant-numeric:tabular-nums}
+@media(pointer:coarse){.graphics select{font-size:16px}}
+.views{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid var(--ink);margin-top:12px}
+.views button{min-height:40px;border:0;background:none;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.views button+button{border-left:1px solid var(--line)}
+.views button:hover{background:var(--g1)}
+.grp h3{margin:14px 0 2px;font-size:13px;font-weight:400;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.grp:first-child h3{margin-top:0}
+.pt{display:grid;grid-template-columns:4.8em minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:36px;padding:3px 4px;border:0;background:none;text-align:left;font-size:13px}
+.pt .nm{font:15px/1.2 var(--sans)}
+.pt .sv{color:var(--mute);white-space:nowrap;letter-spacing:.06em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.pt .sv.on{color:var(--ink)}
+.pt:hover{background:var(--g1)}
+.pt[aria-pressed=true]{background:var(--acc);color:#fff}.pt[aria-pressed=true] .c,.pt[aria-pressed=true] .sv{color:#fff}
+.pt.off{opacity:.45}
+
+/* ---------- explode bar and the strip under it ---------- */
+.bar{display:flex;align-items:center;gap:14px;padding:10px 16px}
+.xb{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 22px 0 18px;border:0;background:var(--acc);color:#fff;font:500 16px var(--mono);letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+.xb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square}
+.xb .i-as{display:none}.xb[aria-pressed=true] .i-ex{display:none}.xb[aria-pressed=true] .i-as{display:inline}
+.xb[aria-pressed=true]{background:var(--ink);color:var(--pan)}
+.bar #tear{flex:1}
+.bar .sbtn{min-width:40px;padding:0 10px}
+.bar output{min-width:14em;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar output b{color:var(--acct);font-weight:500;margin-right:10px}
+.strip{display:grid;grid-template-columns:auto minmax(0,1fr) 240px;gap:1px;background:var(--line)}
+.strip>div{background:var(--pan);padding:10px 16px}
+.strip>.sc{display:grid;grid-template-columns:repeat(2,96px);gap:1px;padding:0;background:var(--line)}
+.ib{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:96px;border:0;background:var(--pan);font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.ib svg{width:22px;height:22px;fill:currentColor}
+.ib b{font:500 18px/22px var(--mono);letter-spacing:.04em}
+.ib .i-pl{display:none}.ib[aria-pressed=true] .i-pa{display:none}.ib[aria-pressed=true] .i-pl{display:inline}
+.ib[aria-pressed=true]{background:var(--tint);color:var(--acct)}
+.ib:hover{background:var(--g1)}
+.prs .ph{margin-bottom:4px}
+#pc{display:block;width:100%;height:96px;color:var(--ink)}
+.sk>b{display:block;font:500 30px/1.1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--acct)}
+.sk>span{display:block;font-size:13px;color:var(--mute);margin-top:4px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;padding:7px 20px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+
+@media (max-width:1280px){.app{grid-template-columns:280px minmax(0,1fr) 290px}.rd{padding:10px 12px;min-width:0}.tg em{display:none}.brand p{font-size:14px}}
+@media (max-width:1100px){
+  html,body{height:auto}body{overflow:auto}
+  .app{height:auto;grid-template-columns:280px minmax(0,1fr);grid-template-rows:auto clamp(440px,66vh,760px) auto auto auto auto;
+    grid-template-areas:"top top" "left stage" "left bar" "left strip" "right right" "foot foot"}
+  .right{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);overflow:visible}
+  .rs+.rs{border-top:0}.tg em{display:inline}.tgs{grid-template-columns:1fr}.tg{border-right:0}
+  .strip{grid-template-columns:minmax(0,1fr) 200px}.strip>.sc{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}.ib{min-height:56px;flex-direction:row}
+}
+@media (max-width:900px){
+  .app{display:flex;flex-direction:column}
+  .left,.right{display:contents}
+  .top{order:1}.stage{order:2;height:62vh;min-height:340px}.p07{order:3}.bar{order:4}.left>.pn:not(.p07){order:5}.car{order:6}.rs{order:7}.strip{order:8}.foot{order:9}
+  .p07{position:static;box-shadow:none;margin-top:0}
+  .brand{flex:1;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .seg{order:1;flex:none;padding:8px 12px 8px 0;border:0;border-bottom:1px solid var(--line)}
+  .seg button{min-height:44px}
+  .reads{order:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none;width:100%;margin:0}
+  .rd{border-left:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 14px}.rd:nth-child(3n){border-right:0}.rd:last-child{grid-column:span 2}
+  .tr .hint{display:none}
+  .fig{left:14px;top:12px;max-width:calc(100% - 28px)}.tr{top:auto;bottom:10px;right:14px;max-width:60%}
+  .card{left:8px;right:8px;bottom:8px;width:auto}.card p{font-size:14px}
+  .car{width:auto;margin:0;align-self:auto;padding:14px 16px;background:var(--bg)!important}
+  .car svg{max-width:520px}
+  .bar{flex-wrap:wrap}.xb{flex:1;justify-content:center}.bar #tear{order:5;flex-basis:100%}.bar output{order:6;min-width:0;flex-basis:100%}
+  .bar .sbtn{min-height:50px;min-width:56px}
+  .strip{display:flex;flex-direction:column}.strip>.sc{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pt,.as{min-height:44px}.views button{min-height:44px}input[type=range]{height:44px}.sound{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){.start .fill{transition:none}}
+/* Engine modes and the tools attached to the selected bench. */
+.modes{display:flex;align-items:center;margin:0 auto;padding:8px}
+.modes button{background:transparent;min-height:36px;border:1px solid var(--line);padding:0 13px;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.modes button+button{border-left:0}
+.modes button:hover{background:var(--g1)}
+.modes button[aria-pressed=true],#handPlay[aria-pressed=true]{background:var(--ink);color:var(--pan)}
+.reads{margin-left:0}
+.rd:last-child{min-width:132px}
+.bar{display:block;padding:0}
+.tearRow,.toolrow{display:flex;align-items:center;gap:10px;padding:9px 14px}
+.toolrow{border-bottom:1px solid var(--line);font-size:13px}
+.toolrow label,.toolrow output,.toolrow span{font-size:12px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;flex:none}
+.toolrow output{color:var(--acct);min-width:6.4em;text-align:center}
+.toolrow input{flex:1;height:32px;min-width:48px}
+.toolrow .btn{padding:0 9px;letter-spacing:.02em;min-height:34px;flex:none}
+#brakeValue{min-width:4.5em;text-align:right}
+#oTear{width:25%;min-width:110px}
+.start{gap:7px;padding:0 9px;justify-content:center}
+.start b{font-size:14px;letter-spacing:.02em}
+.start svg{width:24px;height:24px}
+.sth{font-size:12px;letter-spacing:.02em;height:auto;min-height:2.8em}
+.tv{gap:5px}.tv .l{font-size:12px;letter-spacing:.04em}
+.start:disabled,.ped[aria-disabled=true],button:disabled,input:disabled,.tg:has(input:disabled){opacity:.48;cursor:default}
+.ph{letter-spacing:.035em}
+.out2 .bigv b{font-size:27px}
+.out2>div:last-child{padding-right:0}
+.foot{font-size:12px;letter-spacing:.04em}
+.foot b{color:var(--ink);font-weight:400}
+.strip{grid-template-columns:auto minmax(0,1fr) 210px}
+.strip>.sc{grid-template-columns:repeat(2,76px)}
+.strip>div:not(.sc){padding:9px 12px}
+.sk>b{font-size:25px}
+.sk>span{font-size:12px;letter-spacing:0}
+.prs .ph{letter-spacing:0}
+.prs .ph>span{padding:0}
+#pPk{font-size:12px;color:var(--acct)}
+#pc{height:88px}
+@media(min-width:901px){
+ .brand{padding:12px 16px}
+ .top{flex-wrap:nowrap;justify-content:space-between}
+ .top>*{flex-shrink:0}
+ .rd{padding:10px 13px;min-width:90px}
+ .rd:last-child{min-width:138px}
+ .rd>span{font-size:12px}
+ .seg{padding:0 10px}
+ .fig,.tr{letter-spacing:.045em;font-size:12px}
+ .fig{max-width:57%}
+ .tr{max-width:32%}
+ .lab{font-size:12px;letter-spacing:.01em}
+ .car{width:clamp(180px,26%,280px)}
+ .car figcaption{font-size:10px}
+ .car figcaption small{font-size:10px}
+ .bar .xb{font-size:14px;letter-spacing:.08em;padding:0 14px}
+}
+@media(min-width:901px) and (max-width:1190px){
+ .brand p,.tr .hint,.prs .ph>b,.toolrow #brakeValue{display:none}
+ .rd{padding:9px;min-width:74px}.rd:last-child{min-width:116px}
+ .rd b{font-size:16px}.modes button{padding:0 9px}
+ .strip{grid-template-columns:auto minmax(0,1fr) 165px}
+ .strip>.sc{grid-template-columns:repeat(2,60px)}
+ .sk>b{font-size:20px}.sk .ph>b{display:none}.sk .ph h2{font-size:12px}
+ .toolrow,.tearRow{gap:7px;padding:7px 9px}
+ .toolrow .btn{padding:0 6px}
+ .bar .xb{gap:6px;padding:0 10px}
+}
+@media(min-width:901px) and (max-height:790px){
+ .fig,.tr{top:12px}.fig>span,.tr .hint{display:none}
+ .step{font-size:14px;margin:3px 0 0}.cyc{font-size:12px}
+ .tearRow,.toolrow{padding-top:5px;padding-bottom:5px}
+ .xb{min-height:42px}
+ #pc{height:76px}
+ .lab{font-size:11px}
+ .foot{padding:5px 14px}
+}
+@media(max-width:1100px) and (min-width:901px){
+ .strip>.sc{grid-column:auto}
+ .ib{flex-direction:column}
+}
+@media(max-width:900px){
+ .modes{order:2;flex-basis:100%;padding:8px 12px;border-bottom:1px solid var(--line)}
+ .modes button{flex:1;min-height:40px}
+ .reads{order:3;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .rd,.rd:last-child{min-width:0;padding:7px 10px;grid-column:auto}
+ .rd:nth-child(3n){border-right:1px solid var(--line)}
+ .rd>span,.rd b small{font-size:11px;letter-spacing:0}
+ .rd b{font-size:15px}
+ .toolrow,.tearRow{flex-wrap:wrap;gap:8px}
+ .toolrow input{order:6;flex-basis:100%;height:40px}
+ .toolrow label{margin-right:auto}
+ .toolrow .btn{min-height:40px}
+ .toolrow #brakeValue{display:none}
+ #oTear{width:auto}
+ .strip>.sc{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:540px){
+ .reads{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .brand p{font-size:12px}
+ .toolrow,.tearRow{padding:8px 10px;gap:6px}
+ .toolrow output,.toolrow label,.toolrow .btn{font-size:11px;padding:0 5px}
+ .toolrow label{padding:0}
+ .toolrow output{min-width:0}
+ .bar .xb{padding:0 12px;font-size:14px}
+ .bar .sbtn{min-width:45px}
+ .step{font-size:14px}
+}
+
+@media(max-width:900px){
+  body[data-mode=service] .bar,body[data-mode=dyno] .bar{order:3}
+  body[data-mode=service] .p07,body[data-mode=dyno] .p07{order:4}
+  .bar .toolrow output{order:0;flex-basis:auto}
+  body[data-mode=service] .stage,body[data-mode=dyno] .stage{height:51vh}
+}
+@media(max-width:540px){
+  .toolrow label{font-size:0}
+  #serviceTools label::after{content:"Crank";font-size:11px}
+  #dynoTools label::after{content:"Target";font-size:11px}
+  .toolrow .btn{padding:0 6px}
+  .toolrow input[type=range]{height:34px}
+  .fig b,.fig>span{font-size:11px;letter-spacing:0}
+  .fig{max-width:calc(100% - 28px)}
+  .lab{font-size:0}.lab b{font-size:11px;margin:0;color:var(--ink)}.lab.on{font-size:11px}
+}
+@media(min-width:901px) and (max-width:1000px){
+  .seg button,.modes button{font-size:12px;padding:0 7px}
+  .rd{padding:8px 7px}
+  .brand{padding:8px}
+}
+#fullPull{color:var(--acct);border-color:var(--acct);min-width:8em}
+#fullPull[aria-pressed=true]{color:var(--pan);background:var(--ink);border-color:var(--ink)}
+@media(min-width:1101px) and (max-width:1240px){
+  .toolrow #brakeValue,.toolrow #ratedT,.toolrow #ratedP{display:none}
+}
+@media(max-width:480px){
+  #dynoTools label{display:none}
+  #dynoTools output{margin-right:auto}
+  .toolrow .btn{padding:0 6px}
+}
+/* Cylinder cutaway controls live on the model, so they stay with the drawing on narrow screens. */
+.stage{container-type:inline-size}
+#cut{position:absolute;right:18px;bottom:16px;display:flex;align-items:center;gap:9px;min-height:36px;background:var(--pan);border:1px solid var(--ink);z-index:2}
+#cut svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+#cut:hover,#cut[aria-pressed=true]{color:var(--pan);background:var(--ink)}
+.section .fig,.section .tr,.section #leads,.section #labels{display:none}
+#cutTools{position:absolute;top:16px;left:18px;right:18px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+#cutTools [role=group]{display:flex;align-items:center;pointer-events:auto;background:var(--pan)}
+#cutTools span{padding:0 9px;color:var(--mute);font-size:12px;text-transform:uppercase}
+#cutTools button{padding:0 11px;min-width:34px;min-height:34px;letter-spacing:.02em}
+#cutTools button+button{border-left:none}
+#cutInfo{position:absolute;left:16px;bottom:12px;font-size:13px;line-height:1.6;pointer-events:none;color:var(--mute);padding:3px 8px;background:var(--pan);border-left:2px solid var(--acc)}
+#cutLabels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#cutLabels path{stroke:var(--ink);stroke-width:.9;fill:none;opacity:.75}
+#cutLabels circle{stroke:var(--pan);fill:var(--acc);stroke-width:1.2}
+#cutLabels text{font:12px var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+#cutInfo b{color:var(--ink);font-weight:500}
+#cutInfo i{display:inline-block;width:8px;height:8px;margin:0 5px 1px 0;background:light-dark(#32719b,#69b5e5)}
+#cutInfo .ex{background:var(--acct);margin-left:13px}
+#cutInfo small{font:inherit;color:var(--acct)}
+@container (max-width:490px){
+  .tr{display:none}
+  #cutTools{top:12px;left:12px;right:12px;gap:4px}
+  #cutTools button{padding:0 7px;min-width:30px;min-height:38px;font-size:12px}
+  #cutTools span{padding:0 5px;font-size:11px}
+  #cut{right:12px;bottom:12px;padding:0 8px;font-size:12px}
+  #cut[aria-pressed=true] svg{display:none}
+  #cutInfo{left:12px;bottom:12px;font-size:11px;padding:1px 4px}
+  #cutInfo small{display:none}
+  #cutInfo .ex{margin-left:7px}
+}
+@container (max-width:355px){
+  #cutTools span,#cutInfo small{display:none}
+  #cutTools button{min-width:27px;padding:0 5px}
+}
+/* Exterior inspection */
+.stage:not(.section){background:radial-gradient(ellipse at 46% 42%,light-dark(#fdfdfc,#2d313a),light-dark(#e1e0dc,#101115) 85%)}
+#modelTools,#inspectViews,#expand{position:absolute;display:flex;align-items:center;right:18px;bottom:16px;z-index:2;background:var(--pan)}
+#modelTools .btn,#expand,#inspectViews .btn{min-height:36px;border-color:var(--ink);font-size:12px;letter-spacing:.045em}
+#modelTools button+button,#inspectViews button+button{margin-left:-1px}
+#modelTools #cut{position:static}
+#modelTools .btn:hover,#expand:hover,#inspectViews .btn:hover{background:var(--ink);color:var(--pan)}
+#expand{top:16px;bottom:auto;gap:7px}
+#expand svg{fill:none;stroke:currentColor;stroke-width:1.6;width:17px;height:17px}
+#inspectViews{left:18px;top:16px;bottom:auto;right:auto}
+.exhaust #modelTools #cut,.section #modelTools button:not(#cut),.section #expand,.stage:not(.expanded) #inspectViews,.expanded .fig,.section #inspectViews,.exhaust .fig{display:none}
+.stage.expanded{position:fixed;inset:0;z-index:90;height:100dvh!important;width:100%;min-height:0}
+body:has(.stage.expanded){overflow:hidden}
+@container (max-width:625px){
+  #expand,#modelTools{right:12px}
+  #modelTools{bottom:12px}
+  #expand,#inspectViews{top:12px}
+  #inspectViews{left:12px}
+  #expand span{display:none}
+  #inspectViews .btn,#modelTools .btn,#expand{padding:0 8px;font-size:11px;letter-spacing:0}
+  .fig{max-width:calc(100% - 88px)}
+}
+@container (max-width:360px){#inspectViews .btn,#modelTools .btn{padding:0 5px}}
+@container (max-width:490px){.fig>span{display:none}.fig .step{font-size:13px;margin-top:4px}}
+
+/* The mixer occupies the assembly list on large screens. In the enlarged
+   viewer or a narrow layout it opens above the current view. */
+#p07 .ph{align-items:center;margin-block:-4px 8px}
+.mixOpen{display:flex;align-items:center;gap:7px;background:none;min-height:32px;border:1px solid var(--mute);
+  margin-left:auto;padding:0 8px;font-size:12px;letter-spacing:.02em;text-transform:uppercase;color:var(--ink)}
+.mixOpen svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.mixOpen:hover,.mixOpen[aria-expanded=true]{border-color:var(--ink);background:var(--g2)}
+#sndSt{border-left:1px solid var(--line);padding-left:7px;color:var(--acct);white-space:nowrap}
+#stageMixer{display:none;position:absolute;left:18px;bottom:16px;min-height:36px;z-index:2;
+  padding:0 12px;background-color:var(--pan);border-color:var(--ink)}
+.expanded:not(.section) #stageMixer{display:flex}
+@container(max-width:625px){#stageMixer{left:12px;bottom:12px;padding:0 8px}}
+@container(max-width:420px){#stageMixer span{display:none}}
+#soundMixer{color:var(--ink);background:var(--pan);padding:0;overscroll-behavior:contain;
+  width:min(394px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--ink)}
+#soundMixer.docked{grid-area:right;position:relative;inset:auto;align-self:stretch;z-index:5;
+  width:auto;height:auto;min-height:0;max-height:none;margin:0;border:0}
+#soundMixer::backdrop{background:rgba(0,0,0,.52)}
+body:has(#soundMixer:modal){overflow:hidden}
+.mixHead,.mixFoot{display:flex;align-items:center;justify-content:space-between;padding:6px 14px;gap:8px}
+.mixHead{position:sticky;top:0;z-index:1;background:var(--pan);border-bottom:1px solid var(--line)}
+.mixHead h2{font:600 18px/1.2 var(--sans);margin:0}
+#mixState{font-size:12px;color:var(--acct);white-space:nowrap;margin-left:auto}
+#mixClose{width:36px;min-height:36px;margin-right:-7px;border:0;background:none;color:inherit;font-size:22px}
+#mixClose:hover{background:var(--g1)}
+.mixPlaces{padding:8px 14px 10px}
+.mixMap{display:block;width:100%;height:clamp(60px,11vh,100px);margin:0 auto 8px;
+  background:linear-gradient(var(--g1) 1px,transparent 1px),linear-gradient(90deg,var(--g1) 1px,transparent 1px),var(--bg);
+  background-size:18px 18px;color:var(--mute)}
+.mixMap .body{fill:var(--pan);stroke:var(--ink)}
+.mixMap .glass{fill:var(--g2)}
+#mixMarker{fill:var(--acc);stroke:var(--acct)}
+#mixPositions{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--ink)}
+#mixPositions button{background:none;border:0;padding:0 3px;font:500 14px var(--sans);min-height:38px}
+#mixPositions button+button{border-left:1px solid var(--line)}
+#mixPositions button:hover{background:var(--g1)}
+#mixPositions button[aria-pressed=true]{background:var(--ink);color:var(--pan)}
+#mixPositions button:focus-visible{position:relative}
+#mixDetail{font:14px/1.38 var(--sans);margin:9px 0 0;min-height:2.76em}
+.mixBand{display:grid;align-items:center;grid-template-columns:1fr 4ch auto auto;column-gap:8px;
+  padding:5px 14px 1px;border-top:1px solid var(--line)}
+.mixBand label{font:500 15px var(--sans);cursor:pointer}
+.mixBand output{text-align:right;font-size:13px;color:var(--acct)}
+.mixBand .btn{letter-spacing:.02em;padding:0 8px;min-height:30px;font-size:12px}
+.mixMaster{background:var(--g1);grid-template-columns:1fr 4ch auto}
+.mixBand input[type=range]{grid-column:1/-1;height:31px}
+.mixBand.quiet input{opacity:.52}
+.mixBand .mute[aria-pressed=true]{color:var(--acct);background:var(--tint);border-color:var(--acct)}
+.mixRumble{border-top:1px solid var(--line);padding:9px 14px;grid-template-columns:auto 1fr}
+.mixRumble span{font:500 15px var(--sans)}
+.mixRumble small{display:block;font:13px/1.4 var(--sans);color:var(--mute)}
+.mixFoot{padding:10px 14px}
+.mixFoot .btn{min-height:36px;font-size:12px}
+#mixDone{background:var(--ink);color:var(--pan);border-color:var(--ink)}
+@media(max-width:900px),(pointer:coarse){
+  #mixOpen,.mixHead button,#mixPositions button,.mixBand .btn,.mixFoot .btn{min-height:42px}
+  .mixBand input[type=range]{height:40px}
+}
+/* Keep engine controls reachable on phones and give touch targets space.
+   Small viewport units avoid repeated WebGL resizes as browser bars retract. */
+@media(max-width:900px),(pointer:coarse){
+  #expand,#inspectViews .btn,#modelTools .btn,#stageMixer,#cutTools button{min-height:44px}
+  #expand,#stageMixer{min-width:44px;justify-content:center}
+  .start,.pre button,.modes button,.views button,#modelTools button,#cutTools button{touch-action:manipulation}
+  .toolrow .btn{min-height:44px}
+}
+@media(max-width:900px){
+  .stage{height:62svh}
+  body[data-mode=service] .stage,body[data-mode=dyno] .stage{height:51svh}
+  .tgs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tg:nth-child(odd){border-right:1px solid var(--line)}
+  .graphics select{font-size:16px}
+}
+@media(max-width:540px){
+  .reads{grid-template-columns:.88fr 1.12fr .97fr 1.03fr}
+  .rd,.rd:last-child{padding:6px 8px}
+  .rd b{font-size:14px}
+  .rd b small{margin-left:2px}
+  .modes{padding:5px 12px}
+  .modes button{min-height:44px}
+  /* Keep the starter in reach on portrait phones while leaving the model
+     full-width. The expanded viewer still uses the entire viewport. */
+  .stage{height:clamp(340px,calc(100svh - 360px),60svh)}
+  #p07{padding:9px 14px}
+  #p07 .ph{margin-bottom:6px}
+  #p07 .stc{gap:6px}
+}
+@media(max-width:390px){
+  .rd,.rd:last-child{padding-inline:5px}
+  .rd b{font-size:13px}
+  .tg em{display:none}
+}
+@media(max-width:345px){
+  .rd b{font-size:12px}
+  .rd>span,.rd b small{font-size:10px}
+  .graphics{padding-inline:6px}
+  .graphics span{font-size:12px}
+}
+@container(max-width:375px){
+  #inspectViews .btn,#modelTools .btn{padding:0 4px;font-size:10px}
+  .expanded #modelTools{right:8px}
+  .expanded #stageMixer{left:8px}
+}
+@media(max-height:680px){
+  .mixMap{display:none}
+  #mixDetail{font-size:13px;margin-top:6px}
+}
+/* The starter strip retains its height on a narrow instrument panel. */
+#p07 .ph{container:starter / inline-size;gap:5px}
+#p07 .mixOpen{padding-inline:6px;gap:5px;flex:none}
+#mixOpen{margin-left:0}
+#thermalOpen{min-height:32px;font-variant-numeric:tabular-nums}
+#thermalOpen svg{height:19px}
+#thermalOpen span{color:var(--acct)}
+#thermalOpen .sensorName{color:var(--ink)}
+@container starter (max-width:395px){.sensorName{display:none}}
+@container starter (max-width:318px){.mixerName{display:none}}
+@container starter (max-width:282px){#p07 .ph>b{display:none}}
+@media(max-width:900px),(pointer:coarse){#thermalOpen{min-height:42px}}
+
+#thermalPanel{--cool:light-dark(#246991,#74c4ee);color:var(--ink);background:var(--pan);padding:0;
+ width:min(410px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);
+ overflow:auto;overscroll-behavior:contain;scroll-padding-block:58px 72px;
+ border:1px solid var(--ink);font-variant-numeric:tabular-nums}
+#thermalPanel.docked{grid-area:right;position:relative;align-self:stretch;inset:auto;z-index:5;
+ width:auto;height:auto;min-height:0;max-height:none;border:0;margin:0}
+#thermalPanel::backdrop{background:rgba(0,0,0,.52)}
+body:has(#thermalPanel:modal){overflow:hidden}
+#thermalPanel .mixHead{padding:3px 12px}
+#thermalPanel .mixHead h2{font-size:17px}
+#thermalRpm{font-size:13px;margin-left:auto;color:var(--acct)}
+#thermalClose{border:0;background:none;min-height:44px;width:44px;font-size:22px;margin-right:-8px}
+#thermalClose:hover{background:var(--g1)}
+.heatGroup{padding:10px 12px;border-bottom:1px solid var(--line)}
+.heatTitle{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin:0 0 8px}
+.heatTitle h3,.heatTitle span{margin:0;font:500 12px var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.heatTitle span{font-weight:400;color:var(--acct);letter-spacing:0}
+.heatSetup{padding-top:3px;background:var(--g1)}
+.heatSetup label{display:grid;grid-template-columns:auto 1fr 6ch;align-items:center;gap:9px;font:500 14px var(--sans)}
+.heatSetup output{text-align:right;white-space:nowrap;font:500 13px var(--mono)}
+.heatModes{display:grid;grid-template-columns:1fr 1.17fr .86fr}
+.heatModes button{font:500 13px var(--sans);background:var(--pan);border:1px solid var(--mute);
+ padding:0 2px;white-space:nowrap;min-height:40px}
+.heatModes button+button{margin-left:-1px}
+.heatModes button:focus-visible{position:relative;z-index:1}
+.heatModes button:hover:not(:disabled){background:var(--ink);color:var(--pan)}
+.heatModes button:active:not(:disabled){background:var(--acc);color:white}
+#thermalNote{font:13px/1.25 var(--sans);margin:7px 0 0;color:var(--mute)}
+#thermalNote.pending{color:var(--acct)}
+.heatData{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0}
+.heatData>div{display:flex;flex-direction:column;gap:2px}
+.heatData dt{color:var(--mute);font:13px/1.25 var(--sans)}
+.heatData dd{font-size:14px;line-height:1.25;margin:0;white-space:nowrap}
+.heatData dd small{color:var(--mute);font-size:12px}
+.heatTemps{grid-template-columns:1fr 1fr}
+.heatTemps dt{display:flex;align-items:center;gap:5px;color:var(--ink)}
+.heatTemps dt::before{content:"";width:14px;border-top:2px solid var(--cool)}
+.heatTemps>div+div dt::before{border-top:2px dashed var(--acct)}
+.heatTemps dd{font-size:22px;font-weight:500}
+.heatTemps dd small{font-size:14px}
+.heatPlot{display:block;width:100%;margin:5px 0 8px;color:var(--mute);background:var(--bg)}
+.heatPlot path{stroke:var(--line);fill:none}
+.heatPlot text{font:11px var(--mono);fill:currentColor}
+.heatPlot #waterTrace,.heatPlot #oilTrace{stroke-width:1.9;stroke:var(--cool);stroke-linejoin:round}
+.heatPlot #oilTrace{stroke:var(--acct);stroke-dasharray:4 3}
+.heatPlot #waterEnd{fill:var(--cool)}
+.heatPlot #oilEnd{fill:var(--acct)}
+#exhaustView{display:block;width:100%;height:92px;background:#1b1e23;margin:0 0 9px}
+.heatLoad{border-right:0;padding:5px 12px;min-height:44px}
+.heatLoad em::after{font-size:12px}
+.heatFoot{position:sticky;bottom:0;border-top:1px solid var(--line);padding:8px 12px;
+ background:var(--pan);display:grid;grid-template-columns:1fr auto;gap:8px}
+.heatFoot .start,.heatFoot .btn{min-height:44px}
+.heatFoot .start b{font-size:13px;letter-spacing:0}
+.heatFoot .start svg{height:20px;width:20px}
+.heatFoot .btn{font-size:12px;padding-inline:9px}
+@media(max-width:900px),(pointer:coarse){.heatModes button{min-height:44px}}
+@media(max-height:390px){.heatFoot{position:static}}
+
+/* The manual controls and starter stay together in the instrument column.
+   On a phone the same controls follow the engine, before the teardown bar. */
+@media(min-width:1191px) and (max-width:1320px){
+  .brand p{display:none}
+}
+@media(max-width:540px){
+  .modes button{white-space:nowrap;font-size:12px;letter-spacing:0;padding-inline:3px}
+}
+[data-mode=drive] .benchOnly,[data-mode=drive] #p07 :is(.ped,.tv,.tb,.sth),
+[data-mode=drive] #p07 .ph>:is(b,h2),[data-mode=drive] .sensorName,
+[data-mode=drive] .mixerName{display:none}
+[data-mode=drive] #p07{
+  order:-2;position:static;box-shadow:none;margin:0;border:0;
+  padding:8px 10px;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;
+}
+[data-mode=drive] #p07 .ph{order:1;margin:0;container-type:normal}
+[data-mode=drive] #p07 .mixOpen,[data-mode=drive] #start{min-height:44px}
+[data-mode=drive] #p07 .acc{display:block}
+[data-mode=drive] #start{padding:0 4px;gap:5px}
+[data-mode=drive] #start b{font-size:12px;letter-spacing:0}
+[data-mode=drive] #start svg{height:18px;width:18px}
+@media(min-width:901px) and (max-width:1280px){
+  [data-mode=drive] #start svg{display:none}
+}
+#driveTools{order:-1;padding:0;font-variant-numeric:tabular-nums}
+.driveHead{padding:10px 12px;background:var(--bg)}
+.driveInstruments{display:flex;gap:10px;align-items:baseline}
+#driveGear{font:600 25px/36px var(--mono);text-align:center;color:var(--pan);background:var(--ink);width:36px}
+#driveSpeed{font:500 31px/1 var(--mono);color:var(--acct)}
+#driveRPM{font:500 19px/1 var(--mono)}
+.driveInstruments small{font:12px var(--mono);color:var(--mute);margin-left:4px}
+.driveInstruments span{white-space:nowrap}
+.driveInstruments span:last-child{margin-left:auto}
+.driveTach{position:relative;overflow:hidden;background:var(--g2);height:7px;margin:10px 0 0}
+.driveTach i{display:block;transform-origin:left;transform:scaleX(0);height:100%;background:var(--acct)}
+#matchMarker{position:absolute;top:0;bottom:0;left:0;width:3px;z-index:1;background:var(--ink)}
+#roadLabel{display:none}
+[data-mode=drive] .fig>:is(b,span,#step){display:none}
+[data-mode=drive] #roadLabel{display:block;margin:0}
+#roadCondition{color:var(--acct);font:500 13px var(--mono);letter-spacing:0;text-transform:none}
+@media(max-width:540px){
+  [data-mode=drive] .fig{top:8px}
+  #roadCondition{font-size:12px}
+}
+.driveTach::before,.driveTach::after{content:"";position:absolute;inset:0}
+.driveTach::before{left:92.857%;background:var(--acc);opacity:.42}
+.driveTach::after{background:linear-gradient(90deg,var(--bg) 1px,transparent 1px) 0 0 / 7.142857% 100%}
+.driveSelector{display:grid;grid-template-columns:clamp(132px,46%,184px) 1fr;border-block:1px solid var(--line)}
+/* The gate centres match the three equal button columns and rows. */
+#driveGears{position:relative;display:grid;grid-template:repeat(3,44px)/repeat(3,1fr);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;align-self:center}
+#driveGears svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#driveGears path{stroke:var(--mute);stroke-width:3;stroke-linejoin:round;fill:none;vector-effect:non-scaling-stroke}
+#driveTools #driveGears button{position:relative;padding:0;border:0;background:none;
+  font:600 16px/1 var(--mono);touch-action:none;isolation:isolate;outline-offset:-2px}
+#driveGears button:before{content:"";position:absolute;inset:0;margin:auto;width:30px;height:30px;
+  border:1px solid var(--mute);border-radius:50%;background:var(--pan);z-index:-1}
+#driveGears [data-gear="-1"]{grid-area:3/3;color:var(--acct)}
+#driveGears [data-gear="0"]{grid-area:2/2}
+#driveGears [data-gear="1"]{grid-area:1/1}
+#driveGears [data-gear="2"]{grid-area:3/1}
+#driveGears [data-gear="3"]{grid-area:1/2}
+#driveGears [data-gear="4"]{grid-area:3/2}
+#driveGears [data-gear="5"]{grid-area:1/3}
+#driveGears:not(.dragging) button[aria-pressed=true]{color:#151517;cursor:grab}
+#driveGears:not(.dragging) button[aria-pressed=true]:before{background:var(--acc);border-color:var(--acc)}
+#gearLever{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+  width:38px;height:38px;border:2px solid var(--acct);border-radius:50%;box-shadow:0 0 0 1px var(--pan)}
+#driveGears.dragging,#driveGears.dragging button{cursor:grabbing}
+#driveGears.dragging #gearLever{background:var(--tint);box-shadow:inset 0 0 0 2px var(--acc)}
+.driveGuide{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--g1)}
+#driveHint{margin:0;padding:6px 10px;display:flex;align-items:center;flex:1;font:500 13px/1.25 var(--sans)}
+#driveHint.warn{background:var(--tint);color:var(--acct)}
+#shiftCue{font:12px var(--mono);color:var(--mute);padding:0 10px 7px}
+#shiftCue.warn{color:var(--acct);font-weight:600}
+.driveSwitch{display:flex;align-items:center;justify-content:space-between;gap:3px;
+  background:none;border:none;padding:0 10px;min-height:44px;font:500 13px var(--sans)}
+.driveSwitch span{font:500 12px var(--mono);text-transform:uppercase;color:var(--mute)}
+.driveSwitch span:after{content:"";display:inline-block;margin-left:6px;width:9px;height:9px;border:1px solid currentColor}
+.driveSwitch[aria-pressed=true] span{color:var(--acct)}
+.driveSwitch[aria-pressed=true] span:after{background:var(--acc);border-color:var(--acc)}
+#driveAssist{border-bottom:1px solid var(--line)}
+.drivePedals,.roadSliders{padding:4px 12px}
+.drivePedals label,.roadSliders label{display:grid;
+  align-items:center;gap:7px;font:500 13px var(--sans)}
+.drivePedals>div{display:grid;grid-template-columns:minmax(0,1fr) 60px;gap:7px;align-items:center}
+.drivePedals label{grid-template-columns:50px minmax(0,1fr) 36px}
+.clutchTrack{position:relative;display:flex;align-items:center}
+.clutchTrack input{position:relative}
+/* Match the range thumb's 7px inset at each end. */
+#biteZone{position:absolute;inset-inline:7px;top:50%;pointer-events:none;color:var(--mute)}
+#biteZone:before{content:"";position:absolute;left:28%;width:36%;box-sizing:border-box;top:-6px;height:12px;
+  background:var(--tint);border-inline:1px solid var(--acct)}
+#biteZone:after{content:"BITE";position:absolute;left:46%;top:11px;transform:translateX(-50%);font:500 10px/1 var(--mono)}
+#biteZone.engaging{color:var(--acct)}
+#biteZone.engaging:before{background:var(--acct);opacity:.55}
+#driveTools output{font:500 12px var(--mono);text-align:right;white-space:nowrap}
+#driveTools input{height:46px}
+#driveTools .btn{padding:0 4px;letter-spacing:0;text-transform:none;min-height:36px;
+  font:500 13px var(--sans);border-color:var(--mute)}
+#driveTools button{touch-action:manipulation}
+@media(hover:hover){
+  #driveTools button:hover{background:var(--g2)}
+  #driveGears button:hover:before{border-color:var(--acct)}
+}
+#driveTools button:active{background:var(--tint);color:var(--acct)}
+.driveGroup{border-top:1px solid var(--line);padding:10px 12px 12px}
+#driveState,#driveMass{color:var(--acct)}
+#driveSurface,.driveTraction{display:flex;border:1px solid var(--line)}
+#driveSurface button,.driveTraction button{flex:1;min-height:44px}
+#driveSurface button{border:none;background:none;padding:0 3px;font:500 13px var(--sans)}
+#driveSurface button+button,.driveTraction button+button{border-left:1px solid var(--line)}
+#driveTools #driveSurface [aria-pressed=true]{background:var(--ink);color:var(--pan)}
+.driveTraction{border-top:0;margin-bottom:4px}
+#driveTools .driveTraction .working{background:var(--tint)}
+.driveTraction .working span:after{background:var(--acct)}
+.roadSliders{padding:0}
+.roadSliders label{grid-template-columns:54px minmax(0,1fr) 46px}
+.roadFoot{display:flex;justify-content:space-between;align-items:center;padding-top:6px;
+  font:13px var(--sans);gap:8px;color:var(--mute)}
+#driveReset.btn{padding-inline:10px;color:var(--ink)}
+@media(max-width:900px),(pointer:coarse){
+  #driveTools .btn{min-height:44px}
+  #driveTools input{height:48px}
+}
+@media(max-width:900px){
+  [data-mode=drive] .stage{height:clamp(272px,calc(100svh - 592px),48svh);min-height:272px}
+  [data-mode=drive] #p07,[data-mode=drive] #driveTools{order:3}
+  [data-mode=drive] #p07{padding-inline:12px}
+  [data-mode=drive] #driveTools{border-top:0}
+  .drivePedals>div{grid-template-columns:minmax(0,1fr) 72px;gap:12px}
+  .drivePedals label{grid-template-columns:56px minmax(0,1fr) 5ch;gap:10px}
+}
+/* At phone heights the on-panel tachometer and guidance replace the
+   duplicate readings above the engine, keeping all three pedals in reach. */
+@media(max-width:540px) and (max-height:889px){
+  [data-mode=drive] .reads{display:none}
+  [data-mode=drive] .stage{height:clamp(256px,calc(100svh - 546px),48svh);min-height:256px}
+}
+@media(min-width:541px) and (max-width:900px){
+  [data-mode=drive] .stage{height:clamp(256px,calc(100svh - 599px),48svh);min-height:256px}
+  #driveTools{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .driverControls{grid-column:1;grid-row:1/3}
+  .driveGroup{grid-column:2;border-left:1px solid var(--line)}
+}
+@media(min-width:541px) and (max-width:660px){
+  .drivePedals>div{grid-template-columns:minmax(0,1fr) 60px;gap:7px}
+  .drivePedals label{grid-template-columns:50px minmax(0,1fr) 36px;gap:7px}
+}
+@media(min-width:901px) and (max-width:1280px),(min-width:541px) and (max-width:600px){
+  .driveInstruments{gap:7px}
+  #driveSpeed{font-size:26px}
+  #driveRPM{font-size:17px}
+}
+.driveKeys{margin:8px 0 0;font:13px/1.35 var(--sans);color:var(--mute)}
+.driveKeys b{white-space:nowrap;color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><h1>FB20 /</h1><p>Flat-four · teardown simulator</p></div>
+    <div class="modes" role="group" aria-label="Engine mode">
+      <button id="free" aria-pressed="true" title="Run without a load">Free rev</button>
+      <button id="dyno" aria-pressed="false" title="Hold speed with a virtual brake">Dyno</button>
+      <button id="drive" aria-pressed="false" title="Drive a five-speed manual with all-wheel drive">Drive</button>
+      <button id="service" aria-pressed="false" title="Stop combustion and turn the crank by hand">Service</button>
+    </div>
+    <div class="reads">
+      <div class="rd"><span>Rpm</span><b id="vRpm">0</b></div>
+      <div class="rd"><span>Manifold</span><b><span id="vMap">0.00</span><small>bar</small></b></div>
+      <div class="rd"><span>Torque</span><b><span id="topNm">0</span><small>N·m</small></b></div>
+      <div class="rd"><span>Status</span><b id="vSt">Off</b></div>
+    </div>
+    <div class="seg" role="group" aria-label="Colour theme"><button id="thL" aria-pressed="false">Light</button><button id="thD" aria-pressed="false">Dark</button></div>
+  </header>
+
+  <aside class="left" aria-label="Instruments and controls">
+    <section class="pn">
+      <div class="ph"><b>01</b><h2>Engine speed</h2><span>×1000 rpm</span></div>
+      <svg id="dial" viewBox="0 0 200 172" role="img" aria-label="Engine speed dial"></svg>
+      <div class="vrow"><span class="bigv"><b id="dT">0</b><small>rpm</small></span><span class="lim">Limit 6,500</span></div>
+    </section>
+    <section class="pn">
+      <div class="ph"><b>02</b><h2>Manifold</h2><span>bar, gauge</span></div>
+      <svg id="man" viewBox="0 0 240 48" role="img" aria-label="Manifold pressure scale from minus one bar to zero"></svg>
+      <div class="vrow"><span class="bigv"><b id="vMg">0.00</b><small>bar</small></span><span class="lim">Plate <b id="vPlate">0%</b></span></div>
+    </section>
+    <section class="pn">
+      <div class="ph"><b>03</b><h2>Output</h2><span id="loadMode">Free rev</span></div>
+      <div class="out2">
+        <div><span>Power</span><span class="bigv"><b id="vPs">0</b><small>PS</small></span><i><span id="vKw">0</span> kW</i></div>
+        <div><span>Torque</span><span class="bigv"><b id="vNm">0</b><small>N·m</small></span><i title="Estimated cylinder charge">Charge <span id="vLoad">0</span>%</i></div>
+      </div>
+      <p class="sub">MAP <b id="vKpa">101</b> kPa · spark <b id="vAdv">off</b><br>Cam IN <b id="vAv">0°</b> · EX <b id="vEx">0°</b><br>Rated 148 hp · 197 N·m</p>
+    </section>
+    <section class="pn">
+      <div class="ph"><b>04</b><h2>Firing order</h2><span>1-3-2-4</span></div>
+      <div class="cyls" id="cyls"></div>
+    </section>
+    <section class="pn benchOnly">
+      <div class="ph"><b>05</b><h2>Throttle hold</h2></div>
+      <div class="hrow"><span class="cap">Hold</span><input type="range" id="hold" min="0" max="100" value="0" aria-label="Throttle hold"><output id="oHold">0 %</output></div>
+    </section>
+    <section class="pn benchOnly">
+      <div class="ph"><b>06</b><h2 id="presetLabel">RPM presets</h2><span id="presetHelp">Warm RPM</span></div>
+      <div class="pre" id="pre">
+        <button data-r="740" aria-pressed="false"><b>Idle</b><span>740</span></button>
+        <button data-r="2500" aria-pressed="false"><b>Cruise</b><span>2500</span></button>
+        <button data-r="4200" aria-pressed="false"><b>Pull</b><span>4200</span></button>
+        <button data-r="6500" aria-pressed="false"><b>Limit</b><span>6500</span></button>
+      </div>
+    </section>
+    <section class="pn p07" id="p07">
+      <div class="ph"><b>07</b><h2>Engine</h2>
+        <button class="mixOpen" id="thermalOpen" aria-controls="thermalPanel" aria-expanded="false" aria-haspopup="dialog" aria-label="Engine temperatures and cold start settings" aria-describedby="thermalQuick" title="Coolant temperature and cold start settings">
+          <svg viewBox="0 0 20 22" aria-hidden="true"><path d="M6 13V4a2.5 2.5 0 0 1 5 0v9a4.5 4.5 0 1 1-5 0Z M8.5 16V8 M14 4h4m-4 4h3m-3 4h4"/><circle cx="8.5" cy="16.5" r="1.5"/></svg>
+          <span class="sensorName">Coolant</span><span id="thermalQuick">10°C</span>
+        </button>
+        <button class="mixOpen" id="mixOpen" aria-label="Sound mixer" aria-controls="soundMixer" aria-expanded="false" aria-haspopup="dialog" title="Sound mixer">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="mixerIcon" d="M1 5h8m4 0h6M1 10h4m4 0h10M1 15h11m4 0h3M11 2v6M7 7v6m7-1v6"/></svg>
+          <span class="mixerName">Mixer</span><span id="sndSt">Bay</span>
+        </button>
+      </div>
+      <div class="acc">
+        <div class="ped" id="pedal" role="slider" tabindex="0" aria-label="Accelerator pedal. Press and hold for full throttle, drag up to ease off." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg viewBox="0 0 100 176" aria-hidden="true">
+            <defs>
+              <linearGradient id="pgm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6e8ea"/><stop offset=".55" stop-color="#b9bdc2"/><stop offset="1" stop-color="#8c9197"/></linearGradient>
+              <linearGradient id="pgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+            </defs>
+            <rect x="6" y="160" width="88" height="12" rx="3" fill="#33363b"/>
+            <rect x="30" y="148" width="40" height="16" rx="4" fill="#24262a"/>
+            <g id="pP">
+              <rect x="16" y="10" width="68" height="142" rx="11" fill="#5d6268"/>
+              <rect x="18" y="8" width="64" height="140" rx="10" fill="url(#pgm)" stroke="#6b7077" stroke-width="1"/>
+              <g id="pH"></g>
+              <rect id="pS" x="18" y="8" width="64" height="140" rx="10" fill="url(#pgd)" opacity="0"/>
+            </g>
+          </svg>
+        </div>
+        <div class="stc">
+          <button class="start" id="start" aria-label="Start engine: press and hold to crank">
+            <span class="fill" id="ring"></span>
+            <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13.5"/><path class="sol i-play" d="M12 9.5L21 15L12 20.5Z"/><rect class="sol i-stop" x="10.5" y="10.5" width="9" height="9"/></svg>
+            <b id="stT">Start engine</b>
+          </button>
+          <p class="sth" id="stHint">Press and hold to crank</p>
+          <div class="tv"><output id="oThr">0</output><span class="u">%</span><span class="l">Throttle</span></div>
+          <div class="tb"><i id="thrBar"></i></div>
+        </div>
+      </div>
+    </section>
+    <section class="pn" id="driveTools" aria-label="Five-speed manual transmission" hidden>
+      <div class="driverControls">
+        <div class="driveHead">
+          <div class="driveInstruments">
+            <b id="driveGear" aria-label="Selected gear">N</b>
+            <span><b id="driveSpeed">0.0</b><small>km/h</small></span>
+            <span><b id="driveRPM">0</b><small>rpm</small></span>
+          </div>
+          <div class="driveTach" aria-hidden="true"><i id="driveNeedle"></i><span id="matchMarker" hidden></span></div>
+        </div>
+        <div class="driveSelector">
+          <div role="group" id="driveGears" aria-label="Press the clutch, then tap a gear or drag the lever">
+            <svg aria-hidden="true" viewBox="0 0 6 6" preserveAspectRatio="none">
+              <path d="M1 1V5 M3 1V5 M5 1V5 M1 3H5"/>
+            </svg>
+            <button data-gear="1" aria-pressed="false" aria-label="First gear">1</button>
+            <button data-gear="2" aria-pressed="false" aria-label="Second gear">2</button>
+            <button data-gear="3" aria-pressed="false" aria-label="Third gear">3</button>
+            <button data-gear="4" aria-pressed="false" aria-label="Fourth gear">4</button>
+            <button data-gear="5" aria-pressed="false" aria-label="Fifth gear">5</button>
+            <button data-gear="-1" aria-pressed="false" aria-label="Reverse">R</button>
+            <button data-gear="0" aria-pressed="true" aria-label="Neutral">N</button>
+            <i aria-hidden="true" id="gearLever"></i>
+          </div>
+          <div class="driveGuide">
+            <button id="driveAssist" class="driveSwitch" aria-pressed="true" aria-label="Launch assistance and driving hints" title="Ease the clutch out using Release and show driving tips">Assist <span id="assistStatus">On</span></button>
+            <p id="driveHint" role="status">Hold Start with the clutch pressed.</p>
+            <span id="shiftCue">Drag or tap</span>
+          </div>
+        </div>
+        <div class="drivePedals">
+          <div>
+            <label>Clutch<span class="clutchTrack">
+              <i id="biteZone" aria-hidden="true"></i>
+              <input type="range" id="driveClutch" min="0" max="100" value="100" step="1" aria-label="Clutch pedal, percent pressed" title="Release slowly through the marked bite zone">
+            </span><output for="driveClutch" id="clutchPct">100%</output></label>
+            <button id="clutchQuick" class="btn" title="Release the clutch gradually to move off">Release</button>
+          </div>
+          <div>
+            <label>Brake<input type="range" id="driveBrake" min="0" max="100" value="0" step="1" aria-label="Brake pedal, percent pressed"><output for="driveBrake" id="brakePct">0%</output></label>
+            <button id="brakeQuick" class="btn">Press</button>
+          </div>
+          <div>
+            <label>Throttle<input type="range" id="driveThrottle" min="0" max="100" value="0" step="1" aria-label="Throttle pedal, percent pressed"><output for="driveThrottle" id="throttlePct">0%</output></label>
+            <button id="throttleQuick" class="btn" title="Hold 22% throttle for a gentle launch">22%</button>
+          </div>
+        </div>
+      </div>
+      <div class="driveGroup">
+        <div class="ph"><h2>5MT · AWD</h2><span id="driveState">Neutral</span></div>
+        <dl class="heatData">
+          <div><dt>Trip</dt><dd id="driveTrip">0 m</dd></div>
+          <div><dt title="Trip average shown after 100 metres">Average fuel use</dt><dd><span id="driveAvg">–</span><small> L/100 km</small></dd></div>
+          <div><dt>Clutch slip</dt><dd><span id="driveSlip">–</span><small> rpm</small></dd></div>
+          <div><dt title="Engine rpm needed to match the selected gear">Rev match target</dt><dd><span id="driveMatch">–</span><small> rpm</small></dd></div>
+          <div><dt>Clutch torque</dt><dd><span id="driveTorque">0</span><small> N·m</small></dd></div>
+          <div><dt>Clutch temperature</dt><dd><span id="driveTemp">–</span><small> °C</small></dd></div>
+          <div><dt>Wheel force</dt><dd><span id="driveForce">0</span><small> N</small></dd></div>
+          <div><dt>Acceleration</dt><dd><span id="driveAccel">0.0</span><small> m/s²</small></dd></div>
+          <div><dt title="Front wheel speed relative to road speed">Front wheel slip</dt><dd id="driveFrontSlip">0.0%</dd></div>
+          <div><dt title="Rear wheel speed relative to road speed">Rear wheel slip</dt><dd id="driveRearSlip">0.0%</dd></div>
+        </dl>
+      </div>
+      <div class="driveGroup">
+        <div class="ph"><h2>Road load</h2><span id="driveMass"></span></div>
+        <div role="group" id="driveSurface" aria-label="Road surface">
+          <button data-surface="dry" aria-pressed="true" title="Dry asphalt">Dry</button>
+          <button data-surface="wet" aria-pressed="false" title="Wet asphalt">Wet</button>
+          <button data-surface="gravel" aria-pressed="false">Gravel</button>
+        </div>
+        <div class="driveTraction">
+          <button id="driveABS" class="driveSwitch" aria-pressed="true" aria-label="Anti-lock braking" title="Anti-lock braking">ABS <span id="absStatus">On</span></button>
+          <button id="driveTCS" class="driveSwitch" aria-pressed="true" aria-label="Traction control" title="Traction control">TCS <span id="tcsStatus">On</span></button>
+        </div>
+        <div class="roadSliders">
+          <label>Grade<input type="range" min="-15" max="15" value="0" id="driveGrade" aria-label="Road grade in percent"><output for="driveGrade" id="gradePct">0%</output></label>
+          <label>Payload<input type="range" min="0" max="350" step="5" value="0" id="drivePayload" aria-label="Additional payload in kilograms"><output for="drivePayload" id="payloadKg">0 kg</output></label>
+        </div>
+        <div class="roadFoot">
+          <span>Stop and clear trip</span>
+          <button class="btn" id="driveReset" title="Return to neutral at rest and reset trip readings">Reset drive</button>
+        </div>
+        <p class="driveKeys">Hold <b>Shift</b> for clutch and <b>B</b> for brake. Select <b>1–5</b>, <b>N</b> or <b>R</b>. Turn Assist off to control the bite with the clutch slider.</p>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="gl" aria-label="3D model of the engine. Drag to orbit, click a part to read about it."></canvas>
+    <svg id="leads" aria-hidden="true"></svg>
+    <div id="labels"></div>
+    <i class="mk a ov"></i><i class="mk b ov"></i><i class="mk c ov"></i><i class="mk d ov"></i>
+    <div class="fig ov">
+      <b>Fig. 01 — Flat-four boxer, naturally aspirated</b>
+      <span>1,995 cc · 84.0 × 90.0 mm · 10.5 : 1 · DOHC 16V</span>
+      <div id="roadLabel">5MT · All-wheel drive<div id="roadCondition">Neutral</div></div>
+      <p class="step" id="step" aria-live="polite">Assembled</p>
+      <p class="cyc" id="cyc" hidden></p>
+    </div>
+    <button class="btn" id="expand" title="Enlarge the model" aria-expanded="false">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span>Enlarge</span>
+    </button>
+    <div id="inspectViews" role="group" aria-label="Camera angle">
+      <button class="btn" data-v="0">Angle</button><button class="btn" data-v="1">Front</button><button class="btn" data-v="2">Top</button><button class="btn" data-v="3">Side</button><button class="btn" data-v="4">Below</button>
+    </div>
+    <p class="msg" id="msg">Loading the 3D engine…</p>
+    <button class="sound" id="sndHint" hidden>Sound is off until you click or tap the page</button>
+    <div class="card" id="card" hidden>
+      <div class="asmn" id="cAsm"></div>
+      <h3 id="cName"></h3>
+      <p id="cDesc"></p>
+      <div class="sp" id="cSpec"></div>
+      <button class="btn iso" id="cIso" aria-pressed="false">Isolate this assembly</button>
+      <button class="x" id="cX" aria-label="Close">×</button>
+    </div>
+    <svg id="cutLabels" aria-hidden="true"></svg>
+    <div id="cutTools" hidden>
+      <div role="group" aria-label="Cutaway cylinder">
+        <span>Cyl</span>
+        <button class="btn" data-cyl="1" aria-label="Cylinder 1">1</button>
+        <button class="btn" data-cyl="2" aria-label="Cylinder 2">2</button>
+        <button class="btn" data-cyl="3" aria-label="Cylinder 3">3</button>
+        <button class="btn" data-cyl="4" aria-label="Cylinder 4">4</button>
+      </div>
+      <div role="group" aria-label="Cutaway detail">
+        <button class="btn" data-focus="cycle">Cycle</button>
+        <button class="btn" data-focus="head">Head</button>
+        <button class="btn" data-focus="rocker" title="Inspect the intake roller rocker">Rocker</button>
+      </div>
+    </div>
+    <div id="cutInfo" hidden>
+      <b id="cutStroke"></b> <small id="cutMotion"></small><br>
+      <i></i>IN <b id="cutIn"></b> mm<i class="ex"></i>EX <b id="cutEx"></b> mm
+    </div>
+    <button class="mixOpen" id="stageMixer" aria-label="Sound mixer" aria-controls="soundMixer" aria-expanded="false" aria-haspopup="dialog" title="Sound mixer">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#mixerIcon"/></svg><span>Mixer</span>
+    </button>
+    <div id="modelTools">
+      <button class="btn" id="showHoses" aria-pressed="true" title="Show or hide the radiator hoses">Hoses</button>
+      <button class="btn" id="shields" aria-pressed="true" title="Show or hide the exhaust heat shield" hidden>Shield</button>
+      <button class="btn" id="catView" aria-pressed="false" title="Inspect the catalytic converter in section" hidden>Catalyst</button>
+      <button class="btn" id="exView" aria-pressed="false" title="Inspect the front exhaust from underneath">Exhaust</button>
+      <button id="cut" class="btn" aria-pressed="false" title="Inspect a cylinder in section (C)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 2v16M10 7l4-4m-4 9 7-7m-7 12 8-8m-4 8 3-3"/></svg>
+      <span id="cutText">Cutaway</span>
+      </button>
+    </div>
+  </main>
+
+  <figure class="car" id="car" hidden>
+    <svg viewBox="0 0 480 176" role="img" aria-label="Side view of a pearl white 2012 Impreza hatchback with black multi-spoke wheels and orange brake callipers; a dashed box marks the engine bay ahead of the front wheels.">
+      <defs>
+        <linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f7f5f0"/><stop offset=".66" stop-color="#e8e7e3"/><stop offset="1" stop-color="#c4c8cd"/></linearGradient>
+        <linearGradient id="cp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff1e2" stop-opacity="0"/><stop offset=".22" stop-color="#efe6ff" stop-opacity=".95"/><stop offset=".5" stop-color="#e3f3ff" stop-opacity=".95"/><stop offset=".78" stop-color="#fff0df" stop-opacity=".85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+        <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46505a"/><stop offset="1" stop-color="#13171b"/></linearGradient>
+        <radialGradient id="cs"><stop offset="0" stop-color="#000" stop-opacity=".42"/><stop offset=".7" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+        <path id="bodyP" d="M24 141C18 133 16 116 21 106C24 99 30 95 38 94Q96 79 155 64L226 18Q300 8 383 22L421 60C436 65 451 69 456 80L460 118C461 131 457 140 447 141L410.6 141A36 36 0 1 0 343.4 141L146.1 141A36 36 0 1 0 78.9 141Z"/>
+        <clipPath id="cc"><use href="#bodyP"/></clipPath>
+      </defs>
+      <ellipse cx="244" cy="161" rx="238" ry="8" fill="url(#cs)"/>
+      <circle class="wl" cx="112.5" cy="128.2" r="36"/><circle class="wl" cx="377" cy="128.2" r="36"/>
+      <use href="#bodyP" fill="url(#cb)"/>
+      <g clip-path="url(#cc)">
+        <path d="M0 0H480V74Q250 76 0 96Z" fill="url(#cp)" opacity=".6"/>
+        <path d="M0 127Q250 120 480 117V176H0Z" fill="#9aa0a7" opacity=".28"/>
+        <path d="M150 139H350V146H150Z" fill="#26282c"/>
+        <path d="M16 116Q22 132 32 138L60 137Q52 128 54 117Z" fill="#17191c"/>
+        <circle cx="36" cy="127" r="3" fill="#9aa0a6"/>
+      </g>
+      <path class="gl" d="M170 61L229 22.5Q300 14 371 24L393 50Q396 56 388 57L179 63.5Z"/>
+      <path d="M204 60L248 23L262 22L218 60Z" fill="#fff" opacity=".12"/><path d="M302 58L331 21L337 21L308 58Z" fill="#fff" opacity=".08"/>
+      <path class="bk" d="M268 20.5L276 20L279 60.5L270 61Z"/><path class="bk" d="M345 22.5L351 23.3L357 58L350 58.3Z"/>
+      <path d="M157 63L227 19" stroke="#1f2328" stroke-width="2.6"/><path d="M384 23L420 59" stroke="#1f2328" stroke-width="2.4"/>
+      <path class="ln" d="M158 64Q151 100 154 139M273 61L276 139M354 58Q358 98 346 128M58 100Q67 112 72 126M419 97Q432 94 458 95"/>
+      <path class="cr" d="M60 95Q250 81 448 73"/><path class="cr2" d="M60 97Q250 83 448 75"/><path class="cr2" d="M160 124Q250 120 342 121"/>
+      <path d="M22 105Q25 96 39 94L71 88Q67 98 54 102L24 108Z" fill="#dde1e6" stroke="#7d838b" stroke-width=".7"/>
+      <circle cx="41" cy="98.5" r="3.4" fill="#6c727a"/><path d="M55 96L68 91" stroke="#f0a53a" stroke-width="1.6"/>
+      <path id="tailLamp" d="M435 66L455 72Q458 78 457.5 88L444 85.5Q440 75 435 66Z" fill="#b3121c" stroke="#6e0a10" stroke-width=".6"/>
+      <path d="M440 70L452 74" stroke="#ff8a8a" stroke-width="1" opacity=".7"/>
+      <path d="M369 18Q390 13 402 19L399 25.5Q386 22.5 373 23.5Z" fill="url(#cb)" stroke="#8a9098" stroke-width=".7"/>
+      <path d="M350 16Q355 9 365 12.5L363 15.5Z" fill="#17191c"/>
+      <path d="M168 67Q170 56 186 56L191 57.5L189.5 66Q180 69.5 168 67Z" fill="url(#cb)" stroke="#8a9098" stroke-width=".7"/>
+      <rect x="232" y="80" width="15" height="3.8" rx="1.9" fill="#d9dbdf" stroke="#8a9098" stroke-width=".6"/>
+      <rect x="330" y="78" width="15" height="3.8" rx="1.9" fill="#d9dbdf" stroke="#8a9098" stroke-width=".6"/>
+      <use href="#bodyP" class="ol"/>
+      <rect class="bay" x="28" y="72" width="122" height="64" rx="3"/>
+      <rect class="eng" x="40" y="102" width="80" height="22" rx="3"/>
+      <g id="wF" transform="translate(112.5 128.2)"></g><g id="wR" transform="translate(377 128.2)"></g>
+    </svg>
+    <figcaption><span>Vehicle locator<small>Impreza GP hatchback, 2012 (illustration)</small></span><i>Engine bay</i></figcaption>
+  </figure>
+
+  <aside class="right" aria-label="Assemblies, display and subsystems">
+    <section class="rs">
+      <div class="ph"><b>A</b><h2>Assemblies</h2><span>Isolate</span></div>
+      <div id="asms"></div>
+    </section>
+    <section class="rs">
+      <div class="ph"><b>B</b><h2>Display</h2><span id="renderState" title="3D view refresh rate">Auto</span></div>
+      <div class="tgs">
+        <label class="tg"><input type="checkbox" id="labs"><span>Callouts</span><em></em></label>
+        <label class="tg"><input type="checkbox" id="turn"><span>Turntable</span><em></em></label>
+        <label class="tg" title="Shown when fully assembled"><input type="checkbox" id="air"><span>Airflow</span><em></em></label>
+        <label class="tg"><input type="checkbox" id="xray"><span>X-ray</span><em></em></label>
+        <label class="tg"><input type="checkbox" id="snd" checked><span>Sound</span><em></em></label>
+        <label class="tg" title="Slow the view while the engine and sound stay at live speed"><input type="checkbox" id="slow"><span>Slow 1/40</span><em></em></label>
+        <label class="tg" title="Audition an alternate unequal-length header instead of the fitted crossover"><input type="checkbox" id="rumble"><span>Rumble</span><em></em></label>
+        <label class="tg"><input type="checkbox" id="keep"><span>Keep parts</span><em></em></label>
+        <label class="tg"><input type="checkbox" id="dark"><span>Dark mode</span><em></em></label>
+        <label class="graphics" title="Auto adapts to frame time. Quality keeps the highest setting for this device. Eco limits 3D rendering to 30 fps.">
+          <span>Graphics</span><select id="graphics"><option value="auto">Auto</option><option value="quality">Quality</option><option value="battery">Eco</option></select>
+        </label>
+      </div>
+      <div class="views" id="views"><button data-v="0">Angle</button><button data-v="1">Front</button><button data-v="2">Top</button><button data-v="3">Side</button></div>
+    </section>
+    <section class="rs">
+      <div class="ph"><b>C</b><h2>Parts</h2><span id="tot"></span></div>
+      <div id="list"></div>
+    </section>
+  </aside>
+
+  <dialog id="thermalPanel" aria-labelledby="thermalTitle">
+    <header class="mixHead">
+      <h2 id="thermalTitle">Engine heat</h2>
+      <span id="thermalRpm">0 rpm</span>
+      <button id="thermalClose" aria-label="Close engine instruments" autofocus>×</button>
+    </header>
+    <section class="heatGroup heatSetup" aria-label="Starting conditions">
+      <label>Ambient
+        <input id="ambient" type="range" min="-20" max="40" step="1" value="10" aria-label="Ambient temperature in degrees Celsius" aria-valuetext="10 degrees Celsius" aria-describedby="thermalNote">
+        <output id="ambientValue" for="ambient">10 °C</output>
+      </label>
+      <div class="heatModes">
+        <button id="coldSoak" title="Set all temperatures to ambient and reset this run">Cold soak</button>
+        <button id="warmStart" title="Reset this run with the engine at operating temperature">Warm engine</button>
+        <button id="coolSoak" title="Simulate ten minutes with the engine switched off" aria-label="Advance cooling by ten minutes">+10 min</button>
+      </div>
+      <p id="thermalNote" role="status">Set the starting temperature with the engine off.</p>
+    </section>
+    <section class="heatGroup" aria-labelledby="heatHeading">
+      <div class="heatTitle"><h3 id="heatHeading">Temperatures</h3><span id="heatState">Cold</span></div>
+      <dl class="heatData heatTemps">
+        <div><dt>Coolant</dt><dd><span id="coolantC">–</span><small> °C</small></dd></div>
+        <div><dt>Oil</dt><dd><span id="oilC">–</span><small> °C</small></dd></div>
+      </dl>
+      <svg class="heatPlot" viewBox="0 0 280 90" role="img" aria-label="Temperature history in degrees Celsius. Coolant is solid and oil is dashed.">
+        <path d="M36 10H273 M36 40H273 M36 70H273 M36 10V70 M95 10V70 M154 10V70 M213 10V70 M272 10V70"/>
+        <text x="6" y="14" id="heatMax">120</text><text x="6" y="44" id="heatMid">50</text><text x="6" y="74">−20</text>
+        <text x="36" y="85" id="heatSpan">−1 min</text><text x="273" y="85" text-anchor="end">Now</text>
+        <path id="waterTrace"/><path id="oilTrace"/>
+        <circle id="waterEnd" r="3" cx="272" cy="70"/><circle id="oilEnd" r="2" cx="272" cy="70"/>
+      </svg>
+      <dl class="heatData">
+        <div><dt>Oil pressure</dt><dd><span id="oilBar">–</span><small> bar</small></dd></div>
+        <div><dt>Oil viscosity</dt><dd><span id="oilViscosity">–</span><small> cSt</small></dd></div>
+        <div><dt>Thermostat</dt><dd id="thermostat">–</dd></div>
+        <div><dt>Radiator fan</dt><dd id="fanState">–</dd></div>
+        <div><dt>Intake air</dt><dd><span id="inletC">–</span><small> °C</small></dd></div>
+        <div><dt>Crank time</dt><dd id="crankTime">–</dd></div>
+        <div><dt>Engine block</dt><dd><span id="blockC">–</span><small> °C</small></dd></div>
+        <div><dt>Time since reset</dt><dd id="elapsedTime">00:00</dd></div>
+      </dl>
+    </section>
+    <section class="heatGroup" aria-labelledby="exhaustHeading">
+      <div class="heatTitle"><h3 id="exhaustHeading">Tailpipe</h3><span id="plumeState">Stopped</span></div>
+      <canvas id="exhaustView" role="img" aria-label="Tailpipe condensation"></canvas>
+      <dl class="heatData">
+        <div><dt>Exhaust gas</dt><dd><span id="exhaustC">–</span><small> °C</small></dd></div>
+        <div><dt>Catalyst</dt><dd><span id="catalystC">–</span><small> °C</small></dd></div>
+      </dl>
+    </section>
+    <section class="heatGroup" aria-labelledby="fuelHeading">
+      <div class="heatTitle"><h3 id="fuelHeading">Fuel &amp; ignition</h3><span id="fuelMode">Stopped</span></div>
+      <dl class="heatData">
+        <div><dt>Lambda</dt><dd id="lambda">–</dd></div>
+        <div><dt>Air–fuel ratio</dt><dd id="afr">–</dd></div>
+        <div><dt>Fuel flow</dt><dd><span id="fuelRate">–</span><small> L/h</small></dd></div>
+        <div><dt>Fuel used</dt><dd><span id="fuelUsed">–</span><small> L</small></dd></div>
+        <div><dt>Enrichment</dt><dd id="enrichment">–</dd></div>
+        <div><dt>Spark timing</dt><dd id="sparkTime">–</dd></div>
+        <div><dt>Idle target</dt><dd><span id="idleTarget">–</span><small> rpm</small></dd></div>
+        <div><dt>Run time</dt><dd id="runTime">00:00</dd></div>
+      </dl>
+    </section>
+    <label class="tg heatLoad"><input type="checkbox" id="accessory"><span>Electrical load</span><em></em></label>
+    <div class="heatFoot">
+      <button class="start" id="heatStart">
+        <span class="fill" id="heatFill"></span>
+        <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13.5"/><path class="sol i-play" d="M12 9.5L21 15L12 20.5Z"/><rect class="sol i-stop" x="10.5" y="10.5" width="9" height="9"/></svg>
+        <b id="heatStartText">Hold to start</b>
+      </button>
+      <button class="btn" id="thermalDone">Done</button>
+    </div>
+  </dialog>
+
+  <dialog id="soundMixer" aria-labelledby="mixTitle">
+    <div class="mixHead">
+      <h2 id="mixTitle">Sound mixer</h2><span id="mixState">Stopped</span>
+      <button id="mixClose" aria-label="Close sound mixer" autofocus>×</button>
+    </div>
+    <div class="mixPlaces">
+      <svg class="mixMap" viewBox="0 0 500 176" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <path stroke-dasharray="5 5" d="M9 160h482"/>
+        <use href="#bodyP" class="body"/>
+        <path class="glass" d="M177 62l55-35q70-9 135 0l31 29z"/>
+        <path d="M272 23l4 114m72-111 8 34-9 77m-187 0V67l66-46M160 75l260-11M222 78h15m88-5h15"/>
+        <path stroke-width="5" d="M64 106v19l24 15h373"/>
+        <rect class="glass" x="32" y="94" width="56" height="31" rx="4"/>
+        <g class="body"><circle cx="112.5" cy="128" r="31"/><circle cx="377" cy="128" r="31"/></g>
+        <circle cx="112.5" cy="128" r="17"/><circle cx="377" cy="128" r="17"/>
+        <g id="mixMarker" transform="translate(64 106)">
+          <circle r="26" fill-opacity=".17"/><circle r="10" stroke="var(--pan)" stroke-width="4"/>
+        </g>
+      </svg>
+      <div id="mixPositions" role="group" aria-label="Listening position">
+        <button id="mixBay" aria-pressed="true">Engine bay</button>
+        <button id="mixCabin" aria-pressed="false">Cabin</button>
+        <button id="mixPipe" aria-pressed="false">Tailpipe</button>
+      </div>
+      <p id="mixDetail"></p>
+    </div>
+    <div class="mixBand mixMaster">
+      <label for="mixVol">Master</label><output for="mixVol">80%</output>
+      <button class="btn mute" id="mixMute" aria-label="Mute all sound" aria-pressed="false">Mute</button>
+      <input type="range" id="mixVol" min="0" max="100" value="80">
+    </div>
+    <div id="mixSources"></div>
+    <label class="tg mixRumble"><input type="checkbox" id="mixRumble"><span>Rumble<small>Simulate unequal header lengths</small></span></label>
+    <div class="mixFoot">
+      <button class="btn" id="mixReset" title="Restore the stock mix and keep the master mute setting">Reset mix</button>
+      <button class="btn" id="mixDone">Done</button>
+    </div>
+  </dialog>
+
+  <div class="bar" id="bar">
+    <div class="toolrow" id="dynoTools" hidden>
+      <label for="target" title="A virtual brake limits RPM. Apply throttle or choose a dyno pull to reach this speed.">Brake target</label>
+      <input type="range" id="target" min="1200" max="6400" step="50" value="4200" aria-label="Dyno brake target in rpm">
+      <output for="target" id="targetValue">4,200 rpm</output>
+      <button class="btn" id="ratedT" title="Set brake target to peak torque speed">4,200</button><button class="btn" id="ratedP" title="Set brake target to peak power speed">6,200</button>
+      <button class="btn" id="fullPull" aria-pressed="false" title="Latch full pedal at the brake target, or release it">Full pull</button>
+      <span id="brakeValue" title="Power absorbed by the virtual brake">0 kW</span>
+    </div>
+    <div class="toolrow" id="serviceTools" hidden>
+      <label for="hand">Hand crank</label>
+      <input type="range" id="hand" min="0" max="720" step="1" value="0" aria-label="Manual crank angle in degrees">
+      <output for="hand" id="handValue">0° / 720°</output>
+      <button class="btn" id="handBack" aria-label="Turn crank back 15 degrees">−15°</button>
+      <button class="btn" id="handNext" aria-label="Turn crank forward 15 degrees">+15°</button>
+      <button class="btn" id="handPlay" aria-pressed="false" title="Rotate connected parts without combustion">Rotate</button>
+    </div>
+    <div class="tearRow">
+    <button class="xb" id="explode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-ex" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 3l6 6M21 3l-6 6M21 21l-6-6M3 21l6-6"/><path class="i-as" d="M9 3v6H3M15 3v6h6M21 15h-6v6M3 15h6v6M3 3l6 6M21 3l-6 6M21 21l-6-6M3 21l6-6"/></svg>
+      <span id="exT">Explode</span>
+    </button>
+    <button class="btn sbtn" id="prev" aria-label="Put the last layer back">‹</button>
+    <input type="range" id="tear" min="0" max="8" step="0.01" value="0" aria-label="Teardown, eight steps">
+    <button class="btn sbtn" id="next" aria-label="Take the next layer off">›</button>
+    <output id="oTear"><b>0 %</b>Assembled</output>
+    </div>
+  </div>
+
+  <div class="strip">
+    <div class="sc">
+      <button class="ib" id="pause" aria-pressed="false" aria-label="Pause (P)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g class="i-pa"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></g><path class="i-pl" d="M7 4L20 12L7 20Z"/></svg>
+        <span id="paT">Pause</span>
+      </button>
+      <button class="ib" id="slowB" title="Slow the view only" aria-pressed="false"><b>1/40</b><span>Slow</span></button>
+    </div>
+    <div class="prs">
+      <div class="ph"><b>08</b><h2 id="pressureTitle">Cyl 1 · bar</h2><span id="pPk">–</span></div>
+      <canvas id="pc" aria-label="Cylinder 1 pressure against crank angle over one 720 degree cycle"></canvas>
+    </div>
+    <div class="sk">
+      <div class="ph"><b>09</b><h2 id="strokeTitle">Cylinder 1 stroke</h2></div>
+      <b id="sk1">–</b><span id="sk2">000° / 720°</span><span id="sk3">Engine stopped</span>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>Educational model · estimated values</span>
+    <span>Time <b id="vTime">00:00</b> · <b id="vRev">0</b> engine revs</span>
+    <span id="driveShortcuts" hidden>S start · W throttle · Shift clutch · B brake · N R 1–5 shift</span>
+    <span class="benchOnly">Space / W throttle · hold S crank · E next · P pause</span>
+  </footer>
+</div>
+
+<script>window.FBK_DETAIL=(innerWidth<=900||matchMedia('(pointer:coarse)').matches)&&!/hq/.test(location.hash)?0.55:1;</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</body>
+</html>
