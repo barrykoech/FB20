@@ -59,7 +59,15 @@ function compact(model){
   const seen=new Set(),work={size:0};
   let before=0,after=0,converted=0,verticesBefore=0,verticesAfter=0;
   model.ENG.traverse(mesh=>{
-    if(!mesh.isMesh||seen.has(mesh.geometry))return;
+    if(!mesh.isMesh)return;
+    // Part meshes move through their holders, instance matrices and morphs.
+    // Cache only their local transforms. World matrices still follow each
+    // parent during mount motion, cranking and teardown, even on shared geometry.
+    if(mesh.userData.p&&mesh.children.length===0&&mesh.matrixAutoUpdate){
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate=false;
+    }
+    if(seen.has(mesh.geometry))return;
     const g=mesh.geometry;
     seen.add(g);
     const p=g.attributes.position,n=g.attributes.normal,attrs=Object.keys(g.attributes);

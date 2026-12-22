@@ -100,6 +100,25 @@ for(const part of parts)for(const mesh of part.meshes){
 // Preserve the original triangle sampling for contact shading and fitting.
 const memory=FBGeometry.compact(M);
 const detail=FBDetail.create(M);
+// WebKit can defer building blend pipelines until the first translucent
+// draw. Exercise them in one pixel before the first visible frame, while
+// all internal meshes are already resident. Never warm in the input path.
+function primeFades(){
+  const state=[];
+  for(const p of parts)for(const mat of Object.values(p.mats)){
+    state.push([mat,mat.transparent,mat.forceSinglePass,mat.blending,mat.depthWrite]);
+    mat.transparent=mat.forceSinglePass=true;
+    mat.blending=T.NormalBlending;mat.depthWrite=false;
+  }
+  ren.setScissor(0,0,1,1);ren.setScissorTest(true);
+  try{ren.render(scene,cam)}
+  finally{
+    ren.setScissorTest(false);ren.setScissor(0,0,W,H);
+    for(const [m,tr,single,blend,write] of state){
+      m.transparent=tr;m.forceSinglePass=single;m.blending=blend;m.depthWrite=write;
+    }
+  }
+}
 // Oblique views put the harness plug and hose ends on opposite edges.
 // Fit both in perspective, retaining the user's pan and zoom offsets.
 function fitSides(ar){
@@ -627,24 +646,26 @@ for(const name of ['keydown','keyup'])liveRev.addEventListener(name,ev=>{
 });
 liveRev.addEventListener('blur',releaseRev);
 function applyThr(){
-  const v=throttleInput();S.thr=v;
+  const v=throttleInput();
+  if(S.thr!==v){clock.flush();S.thr=v;frames.wake()}
   $('oThr').textContent=Math.round(v*100);$('thrBar').style.width=(v*100).toFixed(1)+'%';$('pedal').setAttribute('aria-valuenow',Math.round(v*100));
 }
 const PRE=[...document.querySelectorAll('#pre button')];
-function setHold(v){
-  invalidate();
+function setHold(v,sliding=false){
+  if(sliding)frames.wake();else invalidate();
   hold=service?0:clamp(v,0,1);
-  $('fullPull').setAttribute('aria-pressed',hold===1);
-  $('fullPull').textContent=hold===1?'Release':'Full pull';
-  $('hold').value=Math.round(hold*100);$('oHold').textContent=Math.round(hold*100)+' %';
+  const full=$('fullPull'),fullText=hold===1?'Release':'Full pull';
+  if(full.textContent!==fullText){full.setAttribute('aria-pressed',hold===1);full.textContent=fullText}
+  if(!sliding)$('hold').value=Math.round(hold*100);
+  $('oHold').textContent=Math.round(hold*100)+' %';
   for(const b of PRE){
     const r=+b.dataset.r;
     const match=r===740?hold===0:S.mode==='dyno'?S.targetRPM===r&&hold===1:Math.abs(FBSim.throttleForRPM(r)-hold)<.005;
-    b.setAttribute('aria-pressed',!service&&match);
+    if(b.getAttribute('aria-pressed')!==String(!service&&match))b.setAttribute('aria-pressed',!service&&match);
   }
   applyThr();
 }
-$('hold').addEventListener('input',()=>setHold($('hold').value/100));
+$('hold').addEventListener('input',()=>setHold($('hold').value/100,true));
 $('pre').onclick=ev=>{
   const b=ev.target.closest('button');if(!b||service)return;
   const r=+b.dataset.r;
@@ -757,7 +778,9 @@ function syncLiveView(){
   $('step').innerHTML=k?`<span>Step ${k} of ${NL}</span> · ${title}`:'Assembled · <span>press Explode or Next</span>';
 }
 function setTear(v,fromSlider=false){
-  sceneChange();
+  // Touch samples change the pose, not every panel and graph. Layout is
+  // updated once per displayed sample and the change event commits the UI.
+  if(fromSlider)frames.wake();else sceneChange();
   const target=clamp(v,0,NL);
   // Separation is purely visual. Only closing a section changes the phone layout.
   const top=fromSlider&&target&&section.active?tearEl.getBoundingClientRect().top:null;
@@ -778,7 +801,8 @@ function setTear(v,fromSlider=false){
     syncLiveView();
     $('explode').setAttribute('aria-pressed',!!k);$('exT').textContent=k?'Assemble':'Explode';
   }
-  $('prev').disabled=eT===0;$('next').disabled=eT===NL;
+  if($('prev').disabled!==(eT===0))$('prev').disabled=eT===0;
+  if($('next').disabled!==(eT===NL))$('next').disabled=eT===NL;
   if(top!==null){
     if(top>=0&&top<innerHeight){
       const dy=tearEl.getBoundingClientRect().top-top;
@@ -949,7 +973,7 @@ addEventListener('blur',orbit.cancel);
 let W=1,H=1,screenDpr=devicePixelRatio;
 const carEl=$('car'),lamp=$('tailLamp'),rail=carEl.parentElement;
 const vehicle=FBVehicle.create($('carBody'),$('carPlume'),reduce);
-let locatorVisible=true,lastLocator=-Infinity;
+let locatorVisible=true,graphVisible=true,listVisible=true,lastLocator=-Infinity;
 const frontWheel=$('wF'),rearWheel=$('wR');
 // The photographed rims show at rest. In motion the disc and caliper remain
 // behind the ten spinning spokes. Front and rear follow their own axle angles.
@@ -1017,6 +1041,16 @@ if('IntersectionObserver' in window){
     locatorVisible=entries[entries.length-1].isIntersecting;
     if(locatorVisible)invalidate();
   }).observe(carEl);
+  // Phones often show the engine while the trace and parts list are several
+  // screens away. Refresh their current state just before they scroll in.
+  const panels=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(entry.target.id==='pc')graphVisible=entry.isIntersecting;
+      else listVisible=entry.isIntersecting;
+      if(entry.isIntersecting)invalidate();
+    }
+  },{rootMargin:'96px'});
+  panels.observe($('pc'));panels.observe($('list'));
 }
 
 /* ---------- selected cylinder pressure, synchronized to its own firing TDC ---------- */
@@ -1064,7 +1098,11 @@ const v3=new T.Vector3(),cs=new T.Vector3();
 function scr(v){v3.copy(v).project(cam);return v3.z<1&&v3.z>-1?[(v3.x+1)/2*W,(1-v3.y)/2*H]:null}
 function anchorOf(p){return v3.copy(p.anchor).add(p.g.position).setX(p.anchor.x+p.g.position.x+p.h[p.anchorKey].position.x).applyMatrix4(ENG.matrix)}
 function setLead(g,a,b){const l=g.firstChild,c=g.lastChild;l.setAttribute('x1',a[0]);l.setAttribute('y1',a[1]);l.setAttribute('x2',b[0]);l.setAttribute('y2',b[1]);c.setAttribute('cx',a[0]);c.setAttribute('cy',a[1])}
+let hadLabels=true;
 function labels(){
+  const visible=!!(showLab||sel||section.active);
+  if(!visible&&!hadLabels)return;
+  hadLabels=visible;
   section.leaders($('cutLabels'),cam,W,H,showLab&&!sel&&cv.z>.8);
   if(section.active)return;
   /* callouts in two columns either side of the engine, each column sorted by height so leaders never cross */
@@ -1158,12 +1196,12 @@ const lifts={};CY.forEach(c=>{lifts[c.n]={in:0,ex:0}});
 const dN=$('dN'),dV=$('dV'),dT=$('dT'),mN=$('mN'),mF=$('mF'),pP=$('pP'),pS=$('pS'),ring=$('ring');
 let camDist=100,last=0,lastUI=0,lastSV=0,lastPC=0,lastPD=0,first=true,stShown='';
 let lastGauges=-Infinity,lastSpin=0,framesDrawn=0,frameStart=0,frameCount=0;
-let prevPose=NaN,prevTear=NaN,prevRoll=0,prevPitch=0,prevAngle=NaN;
+let prevPose=NaN,prevTear=NaN,prevRoll=0,prevPitch=0,prevAngle=NaN,prevVeil=false;
 // Schedule new frames for input only. Hover and drag invalidate the scene
 // themselves so casual pointer movement over the dashboard costs no 3D work.
 for(const name of ['pointerdown','pointerup','pointercancel','lostpointercapture','click','input','change','keydown','keyup','blur']){
   addEventListener(name,ev=>{
-    if(ev.target===canvas)return;
+    if(ev.target===canvas||name==='input'&&(ev.target===tearEl||ev.target.id==='hold'))return;
     clock.flush();
     sceneChange();
   },{capture:true,passive:true});
@@ -1197,7 +1235,7 @@ function loop(now,waking){
   const stationary=paused||(service?!handPlay:S.st==='off'&&S.rpm===0&&quiet&&!roadChanged&&!S.rolling()&&Math.abs(S.thS-S.thr)<.0001&&Math.abs(S.roll)<1e-7&&Math.abs(S.pitch)<1e-7);
   // A short inspection gesture shouldn't switch shader sets or resize
   // the framebuffer mid-drag. Keep adapting during live engine motion.
-  const cameraOnly=follow&&stationary&&!dirty&&e===eT;
+  const cameraOnly=follow&&stationary&&!dirty&&!scrub&&e===eT;
   if(onScreen&&!waking&&!cameraOnly&&perf.observe(raw))applyQuality();
   const changed=dirty;dirty=false;
   if(!cameraOnly&&(changed||waking||now-lastGauges>=16||stShown==='crank'&&S.st!=='crank')){
@@ -1218,12 +1256,14 @@ function loop(now,waking){
     FBLook.fieldLevel.value.setFromMatrix4(ENG.matrix).transpose();
   }
   // Keep the real crank and ECU clock running even when no image is due.
-  const poseChanged=changed||prevTear!==e||prevAngle!==th||roll!==prevRoll||pitch!==prevPitch||
+  const veil=airOn&&S.rpm>30;
+  const layoutChanged=changed||prevTear!==e||prevVeil!==veil;
+  const poseChanged=layoutChanged||prevAngle!==th||roll!==prevRoll||pitch!==prevPitch||
     prevPose!==S.plate||A.starter.engagement>0||S.st==='crank';
   if(poseChanged){
     prevTear=e;prevAngle=th;prevRoll=roll;prevPitch=pitch;prevPose=S.plate;
     shadowDirty=true;
-    layout();
+    if(layoutChanged){layout();prevVeil=veil}
     ang=M.update(th,{avcs:S.avcs,exAvcs:S.exAvcs,thr:S.plate,st:S.st,rpm:S.rpm,time:visualTime,
     service,tear:eT,camGap:Math.abs(P.camR.h['1'].position.x-P.valR.h['1'].position.x),crank:S.st==='crank'});
   }
@@ -1279,7 +1319,7 @@ function loop(now,waking){
   if(carEl.parentElement!==host)host.append(carEl);
   const hideCar=!desktop.matches&&!!(section.active||iso||sel||service||cv.z<.91||xray||(mini&&S.st==='off'));
   if(carEl.hidden!==hideCar)carEl.hidden=hideCar;
-  if(changed||moving||oldYaw!==cv.y||oldPitch!==cv.p)fitBox();
+  if(layoutChanged||moving||oldYaw!==cv.y||oldPitch!==cv.p)fitBox();
   // Fit the displayed orientation. A second eased centre/radius would
   // keep the camera drifting long after a finger has stopped moving.
   const kf=scrub||reduce||follow?1:1-Math.exp(-dt*3);
@@ -1308,7 +1348,8 @@ function loop(now,waking){
     // Upload internal meshes with the initial draw. Otherwise the first
     // slider event has to allocate hundreds of buffers and link shaders.
     if(detail.update({inspect:!!(first||section.active||catalystView||iso||xray||airOn||sel||e>0||eT>0||service||force),
-       zoom:cv.z,height:H,width:W,pixelsPerUnit:H/(2*Math.tan(vf)*Math.max(1,dist-54))}))shadowDirty=true;
+       zoom:cv.z,eyeDistance:small?cam.position.length():undefined,pixelsPerUnit:H/(2*Math.tan(vf)*Math.max(1,dist-54))}))shadowDirty=true;
+    if(first&&small&&!force)primeFades();
     ren.info.reset();
     if(shadowDirty&&ren.shadowMap.enabled)ren.shadowMap.needsUpdate=true;
     shadowDirty=false;
@@ -1329,11 +1370,14 @@ function loop(now,waking){
   if(Math.abs(pv-(pP.v??-1))>.002){pP.v=pv;const k=1-.16*pv;pP.setAttribute('transform',`matrix(1 0 0 ${k.toFixed(4)} 0 ${(160*(1-k)).toFixed(2)})`);pS.setAttribute('opacity',(pv*.9).toFixed(3))}
 
   if(!cameraOnly||wouldRest){
-    if(changed||wouldRest||now-lastUI>80||service&&handPlay||stShown==='crank'&&S.st!=='crank'){lastUI=now;ui(now)}
+    const refresh=changed||(wouldRest&&!scrub&&!dragging);
+    if(refresh||now-lastUI>80||service&&handPlay||stShown==='crank'&&S.st!=='crank'){lastUI=now;ui(now)}
     if(instruments.open&&!paused&&!service)instruments.drawVapor(now);
-    if(changed||wouldRest||now-lastSV>250){lastSV=now;for(const p of parts){const [txt,on]=sv(p.id),el=svEl[p.id];if(el.textContent!==txt)el.textContent=txt;el.classList.toggle('on',!!on)}}
-    if(changed||wouldRest||now-lastPC>75||S.burn!==lastCycleBurn||(S.st==='off'&&S.rpm<1)!==lastCycleStop){lastPC=now;pCompute();lastPD=-Infinity}
-    if(changed||wouldRest||now-lastPD>40){lastPD=now;pDraw(ang[section.n])}
+    if(listVisible&&(refresh||now-lastSV>250)){lastSV=now;for(const p of parts){const [txt,on]=sv(p.id),el=svEl[p.id];if(el.textContent!==txt)el.textContent=txt;el.classList.toggle('on',!!on)}}
+    if(graphVisible){
+      if(refresh||now-lastPC>75||S.burn!==lastCycleBurn||(S.st==='off'&&S.rpm<1)!==lastCycleStop){lastPC=now;pCompute();lastPD=-Infinity}
+      if(refresh||now-lastPD>40){lastPD=now;pDraw(ang[section.n])}
+    }
   }
   if(wouldRest){
     if(lastGauges!==now)fastGauges(now);

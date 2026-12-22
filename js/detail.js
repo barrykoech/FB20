@@ -98,8 +98,12 @@ function create(model){
   // Hysteresis prevents switches at the boundary during tiny camera shifts.
   // The caller forces inspection for section views, transparency, selections,
   // service, teardown and assembly isolation, regardless of camera distance.
-  function update({inspect,zoom,pixelsPerUnit}){
-    const use=!inspect&&zoom>=(closed ? .74 : .79);
+  function update({inspect,zoom,pixelsPerUnit,eyeDistance}){
+    // A pinch across the outside of a closed engine still cannot expose
+    // the internals. Restore them before the eye approaches the casing.
+    // Distance to the engine origin accounts for two-finger panning.
+    const outside=eyeDistance===undefined?zoom>=(closed?.74:.79):eyeDistance>(closed?55:57);
+    const use=!inspect&&outside;
     let changed=use!==closed;
     if(changed){
       for(const mesh of hidden)mesh.visible=!use;

@@ -111,9 +111,17 @@ The mobile profile applies when the page opens at up to 900 CSS pixels wide or t
 
 Thermal history uses a bounded buffer. The rear outlet uses a small cached 2D canvas only when the panel is visible, at up to 24 fps. The stopped engine can cool on the one-second dashboard timer while the renderer sleeps. Pause, Service and hidden tabs freeze the live model. The optional WAV files stay outside the Pages deployment.
 
+### Test on a phone
+
+Open the [mobile frame test](https://barrykoech.github.io/FB20/motion.html) in portrait, hold Start until the engine runs, then release. The test drives the real simulator through revs, a rotation, a two-pointer pinch, all eight teardown steps, an exploded rev and reassembly. It checks the camera, throttle, slider position and rendering scale. Results stay in the device browser. The simulator itself never downloads the test.
+
+The phone test holds the standard Auto starting profile at Quality for a repeatable comparison. Read the build ID, scale and detail above the table. FPS measures 3D draw submissions. The p95 column reports the frame interval that 95% of sampled intervals met or beat. The last column counts gaps longer than 50 ms. The scripted inputs exclude touchscreen and mirroring latency. Test a real drag as well, and compare several runs on the same phone with the same orientation, power mode and temperature.
+
+The phone renderer reuses a shared 864 KiB noise texture for surface grain. The GPU interpolates the texture with the original grain scales, octave weights and roughness ranges. This changes the exact speckle pattern. The first frame prepares the blending used for teardown. Hidden graphs and the parts list refresh as they approach the screen. The physics and sound clocks run independently of these display optimizations.
+
 ### Geometry retained from Phase 3.5
 
-The builder releases its temporary geometry batches. Identical positions and normals share vertex data, preserving the original triangle order and sharp edges. The assembled exterior skips 88 enclosed meshes. Small chain parts and corrugated wire covers can switch to lighter versions at a distance. Zooming in, selecting a part, switching to Service, using X-ray, turning on airflow, isolating an assembly or entering a section restores the original detail for that device profile.
+The builder releases its temporary geometry batches. Identical positions and normals share vertex data, preserving the original triangle order and sharp edges. The assembled exterior skips 88 enclosed meshes. Small chain parts and corrugated wire covers can switch to lighter versions at a distance. Zooming in restores the detailed chains and wire covers. On phones, the exterior can still skip enclosed parts while the camera is safely outside the casing. Approaching the case, selecting a part, moving the teardown slider, switching to Service, using X-ray, turning on airflow, isolating an assembly or entering a section restores all meshes for the device profile.
 
 | Measurement | Previous | Phase 3.5 |
 | --- | ---: | ---: |

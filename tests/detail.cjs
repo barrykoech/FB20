@@ -94,6 +94,11 @@ function validateSurface(model,meshes){
   assert.equal(change({zoom:.77}),true); // exact links again, internals stay hidden
   assert.deepEqual(count(meshes),exterior);
   assert.equal(change({zoom:.69}),true);restore();
+  assert.equal(change({zoom:.45,eyeDistance:72,pixelsPerUnit:70}),true);
+  assert.deepEqual(count(meshes),exterior);
+  assert.equal(change({inspect:true}),true);restore();
+  assert.equal(change({inspect:false}),true);
+  assert.equal(change({zoom:1,eyeDistance:54}),true);restore();
   console.log('Detail',FBK_DETAIL,'full, exterior, '+pixelsPerUnit+' px/unit, distant',
     full,exterior,normal,far);
 })().catch(e=>{console.error(e);process.exitCode=1});

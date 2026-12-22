@@ -7,12 +7,35 @@ const T = THREE;
    blotchy roughness and a little surface relief without any texture files. */
 const GLSL = `
 varying vec3 vObj; uniform vec4 uNz; uniform highp sampler3D fbField; uniform float fbContact; uniform mat3 fbLevel;
+#ifdef FB_LATTICE
+uniform highp sampler3D fbLattice;
+float fbN(vec3 p){
+  vec3 f=fract(p),u=f*f*(3.0-2.0*f);
+  return textureLod(fbLattice,(floor(p)+u+.5)/96.,0.).r;
+}
+#else
 float fbH(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
 float fbN(vec3 p){ vec3 i=floor(p), f=fract(p); vec3 u=f*f*(3.0-2.0*f);
   return mix(mix(mix(fbH(i),fbH(i+vec3(1,0,0)),u.x),mix(fbH(i+vec3(0,1,0)),fbH(i+vec3(1,1,0)),u.x),u.y),
              mix(mix(fbH(i+vec3(0,0,1)),fbH(i+vec3(1,0,1)),u.x),mix(fbH(i+vec3(0,1,1)),fbH(i+vec3(1,1,1)),u.x),u.y),u.z); }
+#endif
 float fbF(vec3 p){ return .55*fbN(p)+.3*fbN(p*2.07+5.1)+.15*fbN(p*4.13+9.7); }
 `;
+// Replace eight corner hashes per noise sample with hardware trilinear
+// interpolation on phones. The cubic curve, spatial scales, octave weights
+// and roughness modulation are unchanged. One shared, deterministic R8 tile.
+const lattice={value:null};
+function grainTile(){
+  const data=new Uint8Array(96**3);
+  let x=1009;
+  for(let i=0;i<data.length;i++){
+    x^=x<<13;x^=x>>>17;x^=x<<5;data[i]=x>>>24;
+  }
+  const t=new T.Data3DTexture(data,96,96,96);
+  t.format=T.RedFormat;t.minFilter=t.magFilter=T.LinearFilter;
+  t.wrapS=t.wrapT=t.wrapR=T.RepeatWrapping;t.needsUpdate=true;
+  return t;
+}
 (function smoothPCF() {
   const C = T.ShaderChunk, k = 'shadowmap_pars_fragment', src = C[k];
   const a = src.indexOf('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;'), b = a < 0 ? -1 : src.indexOf(') * 0.2;', a);
@@ -83,6 +106,7 @@ function phys(o, nz, flags) {
   m.userData.heat = !!flags.heat;
   // Preserve Three's STANDARD and PHYSICAL defines for the clearcoat and sheen lobes.
   m.defines = {...m.defines};
+  if(lattice.value)m.defines.FB_LATTICE='';
   if (flags.heat) m.defines.FB_HEAT = '';
   if (flags.mach) m.defines.FB_MACH = '';
   if (flags.sand) m.defines.FB_SAND = '';
@@ -90,6 +114,7 @@ function phys(o, nz, flags) {
   if (flags.polymer) m.defines.FB_POLYMER = '';
   if (flags.cells) m.defines.FB_CELLS = '';
   m.onBeforeCompile = sh => {
+    if(lattice.value)sh.uniforms.fbLattice=lattice;
     sh.uniforms.fbField=field;sh.uniforms.fbContact=fieldWeight;sh.uniforms.fbLevel=fieldLevel;
     sh.uniforms.uNz = {value: new T.Vector4().fromArray(m.userData.nz)};
     sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>',
@@ -118,7 +143,8 @@ function phys(o, nz, flags) {
           /* Fine tool grain on moulded plastic, filtered to avoid glitter while orbiting. */
           vec3 grainPoint=vObj*13.0;
           float grainWeight=1.0-smoothstep(.4,1.35,length(fwidth(grainPoint)));
-          float grainDelta=(fbN(grainPoint)-.5)*grainWeight;
+          float grainDelta=0.;
+          if(grainWeight>0.)grainDelta=(fbN(grainPoint)-.5)*grainWeight;
           roughnessFactor=clamp(roughnessFactor+.15*grainDelta,.18,.82);
           diffuseColor.rgb*=1.+.085*grainDelta;
         #endif
@@ -128,7 +154,9 @@ function phys(o, nz, flags) {
           vec3 fn=abs(cross(dFdx(vObj),dFdy(vObj)));
           float tr=fn.x>max(fn.y,fn.z) ? length(vObj.yz) : (fn.y>fn.z ? length(vObj.xz) : length(vObj.xy));
           float tq=tr*48.0, tw=fwidth(tq), tc=tr*7.0, tcw=fwidth(tc);
-          roughnessFactor=clamp(roughnessFactor+0.07*sin(tq)*(1.0-smoothstep(0.6,1.6,tw))+0.012*sin(tc+fbN(vObj*0.8)*3.0)*(1.0-smoothstep(0.6,1.6,tcw)),0.04,1.0);
+          float coarse=0.;
+          if(tcw<1.6)coarse=0.012*sin(tc+fbN(vObj*0.8)*3.0)*(1.0-smoothstep(0.6,1.6,tcw));
+          roughnessFactor=clamp(roughnessFactor+0.07*sin(tq)*(1.0-smoothstep(0.6,1.6,tw))+coarse,0.04,1.0);
         #endif
         #ifdef FB_HONE
           /* Two opposed honing passes. Wrap Z to the bore centre on the staggered banks. */
@@ -142,9 +170,13 @@ function phys(o, nz, flags) {
         #ifdef FB_SAND
           /* sand-cast grain: about a millimetre, with the same derivative fade */
           vec3 sp=vObj*11.5; float sw=length(fwidth(sp)), sa=1.0-smoothstep(0.35,0.95,sw);
-          float sg=fbN(sp+3.7);
           /* plus a coarser mottle of a few millimetres that still reads from across the room */
-          vec3 sq=vObj*3.1; float qa=1.0-smoothstep(0.35,0.95,length(fwidth(sq))), qg=fbN(sq+17.1);
+          vec3 sq=vObj*3.1; float qa=1.0-smoothstep(0.35,0.95,length(fwidth(sq)));
+          // Compute screen derivatives on every lane. Only skip noise whose
+          // contribution has already faded to zero at this pixel footprint.
+          float sg=.5,qg=.5;
+          if(sa>0.)sg=fbN(sp+3.7);
+          if(qa>0.)qg=fbN(sq+17.1);
           roughnessFactor=clamp(roughnessFactor+(sg-0.5)*0.16*sa+(qg-0.5)*0.12*qa,0.04,1.0);
           diffuseColor.rgb*=1.0+(sg-0.5)*0.07*sa+(qg-0.5)*0.05*qa;
         #endif`)
@@ -173,11 +205,13 @@ function phys(o, nz, flags) {
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 np=vObj*uNz.x*2.3; float na=1.0-smoothstep(0.35,0.95,length(fwidth(np)));
-        vec3 nd=vec3(fbN(np+11.1),fbN(np+23.7),fbN(np+37.9))-0.5;
+        vec3 nd=vec3(0.);
+        if(na>0.)nd=vec3(fbN(np+11.1),fbN(np+23.7),fbN(np+37.9))-0.5;
         normal=normalize(normal+nd*uNz.y*na);
         #ifdef FB_SAND
-          vec3 sd=vec3(fbN(sp+11.3),fbN(sp+23.9),fbN(sp+41.2))-0.5;
-          vec3 qd=vec3(fbN(sq+5.3),fbN(sq+29.1),fbN(sq+47.7))-0.5;
+          vec3 sd=vec3(0.),qd=vec3(0.);
+          if(sa>0.)sd=vec3(fbN(sp+11.3),fbN(sp+23.9),fbN(sp+41.2))-0.5;
+          if(qa>0.)qd=vec3(fbN(sq+5.3),fbN(sq+29.1),fbN(sq+47.7))-0.5;
           normal=normalize(normal+sd*0.105*sa+qd*0.038*qa);
         #endif`);
   };
@@ -276,6 +310,7 @@ function studio(ren) {
 }
 
 function setup(canvas, small) {
+  if(small&&!lattice.value)lattice.value=grainTile();
   const ren = new T.WebGLRenderer({canvas, antialias: true, alpha: true, powerPreference: 'high-performance'});
   ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2));
   ren.toneMapping = T.NeutralToneMapping; ren.toneMappingExposure = .87; ren.info.autoReset = false;

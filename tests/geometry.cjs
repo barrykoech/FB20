@@ -47,7 +47,15 @@ function fixtures(){
   for(let i=0;i<90;i++)unique.attributes.position.setX(i,i);
   const wide=make(3*65536);
   for(let i=0;i<wide.attributes.position.count;i++)wide.attributes.position.setX(i,i%65536);
+  // A registered part can share geometry with an independently moving overlay.
+  const part=new T.Mesh(seam),overlay=ENG.children[0];
+  part.userData.p={};part.position.x=3;ENG.add(part);
   assert.equal(FBGeometry.compact({ENG}).converted,2);
+  assert.equal(part.matrixAutoUpdate,false);
+  assert.equal(overlay.matrixAutoUpdate,true);
+  overlay.position.x=7;ENG.updateMatrixWorld();
+  assert.equal(part.matrixWorld.elements[12],3);
+  assert.equal(overlay.matrixWorld.elements[12],7);
   assert.equal(wide.index.array.constructor,Uint32Array);
   assert.equal(wide.index.getX(65535),65535);
   assert.equal(seam.index.array.constructor,Uint16Array);
@@ -61,18 +69,24 @@ function fixtures(){
 }
 
 function animatedPose(M){
-  const poses=[];
-  for(const angle of [0,142,334,615]){
-    M.update(angle*Math.PI/180,{avcs:12,exAvcs:2.5,thr:.62,rpm:2500});
-    M.ENG.updateMatrixWorld(true);
+  const poses=[],cover=M.P.covR;
+  for(const [angle,state] of [
+    [0,{crank:true}], [142,{crank:true}], [334,{thr:.62}], [615,{thr:1}],
+    [680,{tear:3}], [720,{tear:6,service:true,camGap:9}]
+  ]){
+    M.ENG.rotation.z=state.thr ? .02 : 0;
+    cover.h[1].position.x=state.tear?cover.dir[0]:0;
+    M.update(angle*Math.PI/180,{avcs:12,exAvcs:2.5,rpm:2500,...state});
+    M.ENG.updateMatrixWorld();
     M.ENG.traverse(m=>{
       if(!m.isMesh)return;
-      poses.push(m.matrixWorld.toArray());
+      poses.push(new Uint8Array(Float64Array.from(m.matrixWorld.elements).buffer));
       if(m.isInstancedMesh)poses.push(m.instanceMatrix.array.slice());
       if(m.morphTexture)poses.push(m.morphTexture.image.data.slice());
     });
   }
-  M.update(0,{});M.ENG.updateMatrixWorld(true);
+  cover.h[1].position.x=0;
+  M.update(0,{crank:true});M.update(0,{});M.ENG.updateMatrixWorld(true);
   return poses;
 }
 
@@ -100,6 +114,10 @@ function pick(M){
   const stats=FBGeometry.compact(M);
   assert.ok(stats.converted>300);
   assert.ok(stats.after<stats.before*.45);
+  M.ENG.traverse(o=>{
+    assert.equal(o.matrixAutoUpdate,!o.isMesh,'only part leaves cache their local matrix');
+    assert.equal(o.matrixWorldAutoUpdate,true);
+  });
   let corners=0;
   for(const [g,{attrs,index}] of original){
     if(index||!g.index){
