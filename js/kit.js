@@ -161,7 +161,23 @@ K.lathe = (prof, seg = 40, axis = 'y', phi0 = 0, phiL = TAU) => {
     if (!prof[i][2] && i < prof.length - 1) { runs.push(cur); cur = [prof[i]]; }
   }
   runs.push(cur);
-  const gs = runs.map(r => new T.LatheGeometry(r.map(p => V2(Math.max(p[0], 1e-3), p[1])), sg(seg, 8), phi0, phiL));
+  const gs = runs.map(r => {
+    const g = new T.LatheGeometry(r.map(p => V2(p[0],p[1])), sg(seg,8), phi0, phiL);
+    // At the centre of a solid cap the two pole vertices coincide. Keep
+    // just the triangle with a full outer edge in each sector. This seals
+    // the old pinhole without changing the rim or the number of sectors.
+    if(r[0][0]===0||r.at(-1)[0]===0){
+      const ix=g.index.array;
+      let n=0;
+      for(let i=0;i<ix.length;i+=3){
+        const row=ix[i]%r.length;
+        if(r[row][0]===0)continue;
+        ix[n++]=ix[i];ix[n++]=ix[i+1];ix[n++]=ix[i+2];
+      }
+      g.setIndex(new T.BufferAttribute(ix.subarray(0,n),1));
+    }
+    return g;
+  });
   return K.axis(K.merge(gs), axis);
 };
 /* arc of profile points (for fillets), smooth inside */

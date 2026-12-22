@@ -161,7 +161,23 @@ K.lathe = (prof, seg = 40, axis = 'y', phi0 = 0, phiL = TAU) => {
     if (!prof[i][2] && i < prof.length - 1) { runs.push(cur); cur = [prof[i]]; }
   }
   runs.push(cur);
-  const gs = runs.map(r => new T.LatheGeometry(r.map(p => V2(Math.max(p[0], 1e-3), p[1])), sg(seg, 8), phi0, phiL));
+  const gs = runs.map(r => {
+    const g = new T.LatheGeometry(r.map(p => V2(p[0],p[1])), sg(seg,8), phi0, phiL);
+    // At the centre of a solid cap the two pole vertices coincide. Keep
+    // just the triangle with a full outer edge in each sector. This seals
+    // the old pinhole without changing the rim or the number of sectors.
+    if(r[0][0]===0||r.at(-1)[0]===0){
+      const ix=g.index.array;
+      let n=0;
+      for(let i=0;i<ix.length;i+=3){
+        const row=ix[i]%r.length;
+        if(r[row][0]===0)continue;
+        ix[n++]=ix[i];ix[n++]=ix[i+1];ix[n++]=ix[i+2];
+      }
+      g.setIndex(new T.BufferAttribute(ix.subarray(0,n),1));
+    }
+    return g;
+  });
   return K.axis(K.merge(gs), axis);
 };
 /* arc of profile points (for fillets), smooth inside */
@@ -590,9 +606,9 @@ function phys(o, nz, flags) {
           fbWorld=fbLevel*fbWorld;
           fbDir=fbLevel*fbDir;
           vec3 fbScale=1.0/vec3(96.,67.2,86.4);
-          float nearOcclusion=texture(fbField,.5+(fbWorld+1.65*fbDir)*fbScale).r;
-          float farOcclusion=texture(fbField,.5+(fbWorld+3.6*fbDir)*fbScale).r;
-          float contact=fbContact*smoothstep(.018,.48,.72*nearOcclusion+.28*farOcclusion);
+          float nearOcclusion=texture(fbField,.5+(fbWorld+1.23*fbDir)*fbScale).r;
+          float farOcclusion=texture(fbField,.5+(fbWorld+3.2*fbDir)*fbScale).r;
+          float contact=fbContact*smoothstep(.055,.445,.72*nearOcclusion+.28*farOcclusion);
           #ifdef FB_SAND
             // Slightly warmer deposits collect where oil and dust are sheltered
             // by bolt heads and flanges. Keep exposed machined faces clean.
@@ -621,27 +637,27 @@ function phys(o, nz, flags) {
 
 /* [colour, metalness, roughness, noise [scale, bump, roughness spread, colour spread], extra] */
 const DEF = {
-  cast:    [0xa2a3a2, 0.63, 0.51, [1.52, 0.015, 0.105, 0.06], {}, {sand: true}],
+  cast:    [0xb5b6b8, 0.57, 0.44, [.93, .019, .13, .082], {}, {sand: true}],
   aluminum:[0xbabec3, 0.76, 0.405, [1.65,0.017,0.11,0.06], {}, {sand:true}],
-  valveCover:[0xa7a7a4,0.67,.475,[1.75,.014,.10,.063],{},{sand:true}],
+  valveCover:[0xbcbec0,0.60,.405,[.92,.021,.14,.09],{},{sand:true}],
   galvanized:[0xa6afa3,.91,.35,[3,.006,.08,.043]],
   weldTint:[0x86634f,.83,.53,[3,.019,.14,.15]],
   weld:    [0x8e8171,.94,.36,[3.5,.034,.16,.1]],
   oxidized:[0x80624a,.65,.59,[1.65,.056,.21,.18],{},{sand:true}],
   substrate:[0xb59374,0,.84,[4.6,.021,.17,.13],{specularIntensity:.23},{cells:true}],
   exhaustDark:[0x2f2a27,.46,.77,[2.4,.034,.12,.12]],
-  pulleyBlack:[0x191a21,.39,.30,[2.6,.012,.045,.024],{clearcoat:.41,clearcoatRoughness:.21}],
-  passivated:[0x858e84,.87,.345,[2.4,.016,.13,.095],{},{mach:true}],
+  pulleyBlack:[0x313136,.27,.305,[2.6,.012,.045,.024],{clearcoat:.41,clearcoatRoughness:.21}],
+  passivated:[0xabb6b4,.73,.39,[2.4,.016,.13,.095],{},{mach:true}],
   panEnamel:[0x222329,.27,.395,[2.65,.015,.074,.042],{clearcoat:.33,clearcoatRoughness:.29}],
-  enamel:  [0x151820,.32,.29,[2,.01,.043,.024],{clearcoat:.58,clearcoatRoughness:.175}],
-  beltRubber:[0x292629,0,.76,[6,.03,.12,.065],{sheen:.35,sheenRoughness:.75,sheenColor:0x544f47}],
+  enamel:  [0x292b35,.22,.30,[2,.01,.043,.024],{clearcoat:.58,clearcoatRoughness:.175}],
+  beltRubber:[0x373337,0,.74,[6,.03,.12,.065],{sheen:.35,sheenRoughness:.75,sheenColor:0x544f47}],
   redBoot: [0xca2835,0,.43,[3,.008,.06,.04],{ior:1.48},{polymer:true}],
   yellowPlastic:[0xf9bf1e,0,.38,[4,.009,.052,.023],{ior:1.47},{polymer:true}],
   bluePlastic:[0x2066ab,0,.39,[3,.014,.04,.026],{ior:1.48},{polymer:true}],
-  satinPlastic:[0x23252a,0,.415,[2,.011,.062,.029],{ior:1.49},{polymer:true}],
+  satinPlastic:[0x2b2d35,0,.415,[2,.011,.062,.029],{ior:1.49},{polymer:true}],
   plugGrey:[0x727478,0,.47,[2.1,.012,.07,.04],{ior:1.49},{polymer:true}],
   translucent:[0xd5dbcc,0,.39,[2,.01,.05,.03],{ior:1.46},{polymer:true}],
-  hose:    [0x202229,0,.655,[2.85,.021,.105,.075],{sheen:.25,sheenRoughness:.74,sheenColor:0x545258}],
+  hose:    [0x292a31,0,.635,[2.85,.021,.105,.075],{sheen:.25,sheenRoughness:.74,sheenColor:0x545258}],
   oilSteel:[0xb5b2a7, 0.96, 0.21, [3, 0.002, 0.065, 0.016], {clearcoat: 0.62, clearcoatRoughness: 0.115}],
   bronze:  [0xbf9055, 0.93, 0.32, [5, 0.005, 0.045, 0.026], {clearcoat: 0.22, clearcoatRoughness: 0.19}],
   seal:    [0x322d29, 0.01, 0.64, [5, 0.02, 0.09, 0.04]],
@@ -659,13 +675,13 @@ const DEF = {
   bolt:    [0x9fa3a8, 1.0, 0.4, [6, 0.01, 0.08, 0.05]],
   iron:    [0x55585c, 0.7, 0.66, [3, 0.02, 0.18, 0.12], {}, {sand: true}],
   carbon:  [0x2d2b29, 0.3, 0.8, [3, 0.1, 0.1, 0.2]],
-  resin:   [0x1b1d23,0,.35,[1.4,.012,.05,.035],{ior:1.51,specularIntensity:.93},{polymer:true}],
+  resin:   [0x30313a,0,.36,[1.4,.012,.05,.035],{ior:1.51,specularIntensity:.93},{polymer:true}],
   plastic: [0x1d1e22,0,.46,[3.2,.023,.065,.04],{ior:1.47},{polymer:true}],
   rubber:  [0x131313, 0.0, 0.86, [4, 0.03, 0.08, 0.06], {sheen: 0.35, sheenRoughness: 0.75, sheenColor: 0x5e5e5e}],
   ceramic: [0xebe8df, 0.0, 0.28, [5, 0.004, 0.04, 0.03]],
   heat:    [0x77736d, 1.0, 0.42, [1.6, 0.05, 0.16, 0.1], {}, {heat: true}],
   shield:  [0xc6c3b9,.84,.395,[1.6,.024,.13,.07]],
-  loom:    [0x18191b, 0.0, 0.66, [5, 0.02, 0.08, 0.04]],
+  loom:    [0x1c1e25, 0.0, 0.66, [5, 0.02, 0.08, 0.04]],
   stain:   [0xa9a6a0, 1.0, 0.34, [2.0, 0.015, 0.12, 0.05]],
   gasket:  [0x6a6e72, 0.8, 0.45, [5, 0.04, 0.1, 0.08]],
   blue:    [0x2c4f7c, 0, 0.42, [5, 0.015, 0.1, 0.05], {ior:1.5},{polymer:true}],
@@ -684,24 +700,24 @@ function material(key) {
 /* a small studio rendered once to a PMREM cube: soft boxes and a warm floor give metal something to reflect */
 function studio(ren) {
   const sc = new T.Scene();
-  sc.add(new T.Mesh(new T.BoxGeometry(40, 24, 40), new T.MeshBasicMaterial({color: new T.Color(0.19, 0.185, 0.18), side: T.BackSide})));
+  sc.add(new T.Mesh(new T.BoxGeometry(40, 24, 40), new T.MeshBasicMaterial({color: new T.Color(0.173, 0.174, 0.18), side: T.BackSide})));
   const panel = (w, h, p, i, warm) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({color: new T.Color(i, i * (warm || 1), i * (warm || 1) * (warm || 1)), side: T.DoubleSide}));
     m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); sc.add(m);
   };
-  panel(18, 9, [0, 11, 2], 3.7);
+  panel(18, 9, [0, 11, 2], 3.05);
   panel(16, 5, [-5,9,-13],3.25,1.012);
-  panel(4,12,[15,1,-11],2.2,.992);
-  panel(9,7,[-10,-7,-14],1.35,.98);
+  panel(5,14,[15,1,-11],3.8,.992);
+  panel(11,7,[-10,-7,-14],2.35,.99);
   panel(15,6,[0,-9,7],1.28,1.015);
-  panel(6, 13, [-17, 3, 6], 2.4, 0.97);
-  panel(5, 11, [17, 4, -7], 1.3, 1.02);
+  panel(8, 14, [-17, 3, 6], 5.3, 0.994);
+  panel(7, 13, [17, 4, -7], 2.75, 1.008);
   panel(14, 9, [18, 2, 9], 1.1);
-  panel(12, 8, [-6, 3, -19], 0.9);
+  panel(13, 9, [-6, 3, -19], 2.02,1.015);
   panel(20, 2, [0, 1.5, 18], 1.4);
   panel(20, 1.5, [0, 5, -18], 1.8);
   panel(1.3, 15, [10, -1, -18], 3.25, 1.03);
-  panel(1.0, 11, [-14, -1, -15], 2.5, .94);
+  panel(1.8, 13, [-14, -1, -15], 4.7, .98);
   panel(3, 3, [9, 10, 10], 5.5);
   const fl = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({color: new T.Color(0.32, 0.3, 0.27)}));
   fl.rotation.x = -Math.PI / 2; fl.position.y = -11.9; sc.add(fl);
@@ -718,13 +734,13 @@ function setup(canvas, small) {
   scene.environment = studio(ren);
   const cam = new T.PerspectiveCamera(28, 1, 4, 900);
   /* physical light units: directional and hemisphere intensities are the old values times pi */
-  const key = new T.DirectionalLight(0xfff6ee, 2.94); key.position.set(-58, 105, -75);
+  const key = new T.DirectionalLight(0xfffaf6, 3.44); key.position.set(-98, 78, -84);
   key.castShadow = !small; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, {left: -62, right: 62, top: 62, bottom: -62, near: 20, far: 300});
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.12; key.shadow.radius = 7; key.shadow.intensity = 0.85;
-  const fill = new T.DirectionalLight(0xe2edff, 1.17); fill.position.set(85, 24, -81);
+  const fill = new T.DirectionalLight(0xe2edff, 1.04); fill.position.set(85, 24, -81);
   const rim = new T.DirectionalLight(0xf5faff, 2.05); rim.position.set(28, 51, 90);
-  const bounce=new T.DirectionalLight(0xfff1df,.74);bounce.position.set(-12,-67,-49);
+  const bounce=new T.DirectionalLight(0xf2f4ff,.81);bounce.position.set(-12,-67,-49);
   scene.add(key, fill, rim, bounce, new T.HemisphereLight(0xffffff, 0x948d85, 0.29));
   return {ren, scene, cam, key};
 }
@@ -1753,6 +1769,20 @@ function glow(s,ageDegrees){
   if(!s.burn||ageDegrees<0||ageDegrees>100)return 0;
   return Math.min(1,(fraction(ageDegrees+2,s.load,s.thermal?.cold)-fraction(ageDegrees-2,s.load,s.thermal?.cold))*7);
 }
+// The inspection crank turns at 1/40 speed while the ignition map still
+// changes in real time. Find the latest firing angle, even on a long frame.
+// Once a plug fires, a timing adjustment cannot undo or repeat that spark.
+function inspectionSpark(angle,advance,sparkAt){
+  let latest=-Infinity,current=0;
+  for(const {n,fire} of FBSim.CY){
+    const phase=fire-advance;
+    const candidate=phase+720*Math.floor((angle-phase)/720);
+    // The timing map spans less than half a 720° cycle.
+    if(candidate-sparkAt[n]>360)sparkAt[n]=candidate;
+    if(sparkAt[n]>latest){latest=sparkAt[n];current=n}
+  }
+  return current;
+}
 function create(){
   const base=new Float64Array(721),heat=new Float64Array(721),p=new Float32Array(721);
   function compute(s){
@@ -1807,7 +1837,7 @@ function create(){
   }
   return {compute,p,acousticPulse};
 }
-window.FBCycle={create,glow};
+window.FBCycle={create,glow,inspectionSpark};
 })();
 
 ;
@@ -1816,6 +1846,9 @@ window.FBCycle={create,glow};
 (function () {
 'use strict';
 const T = THREE, K = FBK, PI = Math.PI, tau = 2 * PI;
+// FB20 included valve angle 27°, cam spacing 104 mm. The height of the
+// chamber roof and the lateral position of the cam carrier are estimates.
+const layout=Object.freeze({VA:13.5*PI/180,VHX:22.1476,VY:1.85,VZ:1.6,HX:32.25,CAMY:5.2});
 const N = K.detail < .75 ? 16 : 32;
 const ring = (n, point) => Array.from({length:n}, (_,j) => point(tau * j / n, j));
 
@@ -1851,7 +1884,7 @@ function build({a, b, cs, A, DECK, BL, VA, VHX, VY, VZ}) {
   const X = x => b * x, half = N * 3 / 4;
   A.ports = A.ports || {};
   const bolts = b > 0 ? [-13.675,-2.825,8.025] : [-8.025,2.825,13.675];
-  const wall = 6.56, edge = 7.20;
+  const wall = 6.84, edge = 7.20;
   function deck(w, h, bore) {
     const sh = K.rrect(w, h, 1.05);
     for (const c of cs) {
@@ -2032,7 +2065,7 @@ function build({a, b, cs, A, DECK, BL, VA, VHX, VY, VZ}) {
 // the bridge but get separate retaining bolts and polished bearing lands.
 function bearing(a,b,hx,cy,z,deck) {
   const x0=deck+8.15, x1=hx+1.68;
-  const shape=K.rrect(x1-x0,13.72,.44,b*(x0+x1)/2,0);
+  const shape=K.rrect(x1-x0,14.96,.44,b*(x0+x1)/2,0);
   for(const s of [1,-1]) {
     shape.holes.push(K.circ(1.53,b*hx,s*cy));
     const bush=K.lathe([[1.474,-.56],[1.54,-.56],[1.54,.56],[1.474,.56],[1.474,-.56]],32,'z');
@@ -2041,7 +2074,7 @@ function bearing(a,b,hx,cy,z,deck) {
   shape.holes.push(K.rrHole(2.9,2.04,.66,b*(hx-.52),0));
   a(K.ext(shape,z-.58,z+.58,'z',.05,1,16),'cast');
 }
-window.FBHeads={build,bearing};
+window.FBHeads={layout,build,bearing};
 })();
 
 ;
@@ -2536,8 +2569,11 @@ const T = THREE, K = FBK, D = Math.PI / 180, TAU = Math.PI * 2;
 
 /* ---------- engine constants ---------- */
 const R = 4.5, L = 13.05, DECK = 20.85;
-const VA = 12 * D, VHX = DECK + 1.3, VY = 1.85, VZ = 1.6, DC = 10.2, RB = 1.8, LIFT = 0.9;
-const HX = VHX + DC * Math.cos(VA), CAMY = VY + DC * Math.sin(VA);
+const {VA,VHX,VY,VZ,HX,CAMY}=FBHeads.layout, RB=1.8, LIFT=.9;
+// A finger follower lets the cam sit off the valve axis. Locate it in the
+// same stem/normal frame used by the pivot, roller and lobe envelope.
+const CAM_U=(HX-VHX)*Math.cos(VA)+(CAMY-VY)*Math.sin(VA);
+const CAM_V=(CAMY-VY)*Math.cos(VA)-(HX-VHX)*Math.sin(VA);
 /* 113 mm between cylinders of a bank, throws 56.5 mm apart along the crank */
 const CY = [{n: 1, b: 1, z: -8.475}, {n: 2, b: -1, z: -2.825},
             {n: 3, b: 1, z: 2.825}, {n: 4, b: -1, z: 8.475}];
@@ -2928,7 +2964,7 @@ function buildRotating() {
    toward the cam. V points away from the plug, toward the outside of the head.
    The circular pad wipes across the stem as the arm swings about the Z pin. */
 const PIVOT_U = 7.82, ARM = 2.30, PAD = 0.23, ROLLER = 0.72, ROLLER_V = 1.0;
-const ROLLER_U = DC - Math.sqrt((RB + ROLLER) ** 2 - ROLLER_V ** 2);
+const ROLLER_U = CAM_U - Math.sqrt((RB + ROLLER) ** 2 - (ROLLER_V-CAM_V) ** 2);
 const PIN_X = ROLLER_U - PIVOT_U, PIN_Y = ROLLER_V - ARM;
 const SPRING_BASE = 3.6, RETAINER = 6.65;
 
@@ -2944,7 +2980,7 @@ function rollerProfile(hand, duration) {
     const dl = q >= 1 ? 0 : -Math.sign(t) * RATE / w * Math.min(q / NOSE, 1, (1 - q) / RAMP);
     const sn = liftAt(q) / ARM, co = Math.sqrt(1 - sn * sn), dAngle = dl / (ARM * co);
     const ru = PIN_X * co + PIN_Y * sn, rv = PIN_Y * co - PIN_X * sn;
-    const x = PIVOT_U + ru - DC, y = hand * (ARM + rv);
+    const x = PIVOT_U + ru - CAM_U, y = hand * (ARM + rv - CAM_V);
     const dx = rv * dAngle + y, dy = -hand * ru * dAngle - x, speed = Math.hypot(dx, dy);
     const rate = 1 - speed / ROLLER;
     if (i) spin[i] = spin[i - 1] + (lastRate + rate) * step / 2;
@@ -3069,7 +3105,7 @@ function buildHeads() {
       const p0 = new T.Vector3(X(VHX), s * VY, c.z + dz);
       const basis = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(u, v, new T.Vector3(0, 0, hand)));
       items.push({c, s, u, v, p0, hand, basis, profile: profiles[s], rollerRadius: ROLLER, padRadius: PAD,
-        camCenter: p0.clone().addScaledVector(u, DC), pivot: p0.clone().addScaledVector(u, PIVOT_U).addScaledVector(v, ARM),
+        camCenter: new T.Vector3(X(HX),s*CAMY,p0.z), pivot: p0.clone().addScaledVector(u, PIVOT_U).addScaledVector(v, ARM),
         roller: new T.Vector3(), pad: new T.Vector3(), springSeat: p0.clone().addScaledVector(u, SPRING_BASE)});
     } });
     const I = items.map(() => new T.Matrix4());
@@ -3110,23 +3146,23 @@ function buildHeads() {
     const c2 = hb(vc, b), root = DECK + 9.62, crest = HX + 3.16, web = HX + 2.52;
     // Thin-walled casting around the rotating lobes. The narrow centre web carries
     // the plug seals. X is measured outwards from the crank on either bank.
-    const rim = () => K.hole(K.rrect(BL + 0.14, 15.28, 0.82), K.rrHole(BL - 1.35, 13.94, 0.39));
+    const rim = (inner=14.18) => K.hole(K.rrect(BL + 0.14, 16.98, 0.82), K.rrHole(BL - 1.35, inner, 0.39));
     c2(K.ext(rim(), X(root), X(root + 0.11), 'x', 0.02, 1, 6), 'seal');
-    c2(K.ext(rim(), X(root + 0.11), X(root + 0.39), 'x', 0.055, 1, 6), 'valveCover');
+    c2(K.ext(rim(14.64), X(root + 0.11), X(root + 0.39), 'x', 0.055, 1, 6), 'valveCover');
     const shell = new T.Shape();
-    shell.moveTo(root + 0.29, 7.44); shell.lineTo(HX + 1.06, 7.44);
-    shell.quadraticCurveTo(crest, 7.44, crest, 5.48); shell.lineTo(crest, 2.86);
+    shell.moveTo(root + 0.29, 8.39); shell.lineTo(HX + 1.06, 8.39);
+    shell.quadraticCurveTo(crest, 8.39, crest, 6.43); shell.lineTo(crest, 2.86);
     shell.quadraticCurveTo(crest, 1.69, web, 1.14); shell.lineTo(web - 0.43, 1.14);
     shell.quadraticCurveTo(crest - 0.43, 1.88, crest - 0.43, 2.92);
-    shell.lineTo(crest - 0.43, 5.43); shell.quadraticCurveTo(crest - 0.43, 7, HX + 1.06, 7);
-    shell.lineTo(root + 0.29, 7); shell.closePath();
+    shell.lineTo(crest - 0.43, 6.38); shell.quadraticCurveTo(crest - 0.43, 7.95, HX + 1.06, 7.95);
+    shell.lineTo(root + 0.29, 7.95); shell.closePath();
     const bridge = K.rrect(BL - 0.34, 2.32, 0.09);
     cs.forEach(c => bridge.holes.push(K.circ(0.99, -c.z, 0)));
     c2(K.ext(bridge, X(web - 0.43), X(web), 'x', 0.04, 1, 12), 'valveCover');
     // End walls close the cavity. The two front bores let the cam snouts
     // pass through to the timing drive without intersecting a solid end cap.
-    const endProfile = [[root + 0.3, 7.39], [HX + 1.05, 7.39], [HX + 1.91, 7.22],
-      [crest - 0.51, 6.81], [crest - 0.12, 6.18], [crest - 0.04, 5.45], [crest - 0.04, 2.88],
+    const endProfile = [[root + 0.3, 8.34], [HX + 1.05, 8.34], [HX + 1.91, 8.17],
+      [crest - 0.51, 7.76], [crest - 0.12, 7.13], [crest - 0.04, 6.40], [crest - 0.04, 2.88],
       [crest - 0.18, 2.0], [web - 0.06, 1.12]];
     const endWall = () => K.poly(endProfile.concat(endProfile.slice().reverse().map(([x, y]) => [x, -y])));
     const frontWall = endWall();
@@ -3143,7 +3179,7 @@ function buildHeads() {
         c2(K.place(K.rib(2.8, 0.35, 0.24, 0.10), [X(crest - 0.05), sy * 4.18, z], [b, 0, 0], [0, 1, 0]), 'valveCover');
       }
       for (const z of [-12.4, -6.2, 0, 6.2, 12.4]) {
-        const y = sy * 7.74;
+        const y = sy * 8.67;
         c2(K.xf(K.cyl(0.78, 1.23, 16, 'x'), [X(root + 0.75), y, z]), 'valveCover');
         c2(K.xf(K.cyl(0.73, 0.11, 16, 'x'), [X(root + 1.41), y, z]), 'seal');
         cb.push([[X(root + 1.46), y, z], [b, 0, 0]]);
@@ -3175,7 +3211,7 @@ function buildHeads() {
       c2(K.rbox(4.42,.20,11.45,.082).translate(-34.63,8.76,3.7),'galvanized');
       c2(K.rbox(.18,2.22,11.45,.07).translate(-36.75,7.7,3.7),'galvanized');
       for(const z of [-1,8.25]){
-        c2(K.rbox(.25,1.52,1.22,.10).translate(-33.1,8.11,z),'galvanized');
+        c2(K.rbox(.25,.54,1.22,.10).translate(-33.1,8.61,z),'galvanized');
         c2(K.hex(.57,.36).translate(-33.55,9.04,z),'zinc');
       }
       for(const z of [.23,2.32,4.41,6.5]){
@@ -3648,14 +3684,15 @@ function buildAccessory() {
   a(K.cyl(.84,1.87,24,'z').translate(17.01,20.19,-19.42),'cast');
   a(driveFastener(.54,.47,true).translate(17.01,20.19,-20.34),'zinc');
   // B+ terminal with an insulating elbow and corrugated strain relief.
-  barrel(K.rbox(2.22,2.16,2.27,.30).translate(-2.96,5.62,-11.82),'plastic');
-  barrel(K.cyl(.84,.92,20).translate(-3,6.61,-11.53),'seal');
-  barrel(K.rbox(2.05,1.69,2.51,.50).translate(-3,7.11,-11.53),'redBoot');
-  barrel(K.rbox(2.13,.20,2.38,.098).translate(-3,6.72,-11.54),'redBoot');
-  barrel(K.rbox(.58,.66,.22,.08).translate(-3,6.78,-12.75),'redBoot');
-  barrel(K.cyl(.68,.99,24,'z').translate(-3,7.11,-10.04),'redBoot');
+  const terminal=(g,key)=>barrel(g.translate(-.52,.37,.54),key);
+  terminal(K.rbox(2.22,2.16,2.27,.30).translate(-2.96,5.62,-11.82),'plastic');
+  terminal(K.cyl(.84,.92,20).translate(-3,6.61,-11.53),'seal');
+  terminal(K.rbox(2.05,1.69,2.51,.50).translate(-3,7.11,-11.53),'redBoot');
+  terminal(K.rbox(2.13,.20,2.38,.098).translate(-3,6.72,-11.54),'redBoot');
+  terminal(K.rbox(.58,.66,.22,.08).translate(-3,6.78,-12.75),'redBoot');
+  terminal(K.cyl(.68,.99,24,'z').translate(-3,7.11,-10.04),'redBoot');
   for (let i=0; i<3; i++)
-    barrel(K.torus(.67,.072,'z',20,5).translate(-3,7.11,-9.78-.20*i),'redBoot');
+    terminal(K.torus(.67,.072,'z',20,5).translate(-3,7.11,-9.78-.20*i),'redBoot');
   barrel(K.rbox(2.05,1.59,1.61,.25).translate(2.64,4.09,-11.13),'plastic');
   barrel(K.rbox(2.18,1.68,.27,.105).translate(2.64,4.09,-10.56),'satinPlastic');
   barrel(K.rbox(.90,.35,1.13,.12).translate(2.64,4.88,-10.93),'plugGrey');
@@ -3865,14 +3902,14 @@ function buildIntake() {
   for (const x of [-4.87,-2.49,0,2.49,4.87]) {
     const zEnd = x===0 ? .81 : 6.18;
     const web = new T.Shape();
-    web.moveTo(-zEnd,roof-.19); web.lineTo(-zEnd,roof+.45);
-    web.lineTo(4.86,roof+.45); web.quadraticCurveTo(6.60,roof+.45,6.60,roof-1.38);
+    web.moveTo(-zEnd,roof-.19); web.lineTo(-zEnd,roof+.58);
+    web.lineTo(4.86,roof+.58); web.quadraticCurveTo(6.60,roof+.58,6.60,roof-1.38);
     web.lineTo(6.60,PY-2.42); web.lineTo(6.03,PY-2.80); web.lineTo(6.03,roof-1.2);
     web.quadraticCurveTo(6.03,roof-.19,4.98,roof-.19); web.closePath();
-    a(K.ext(web,x-.112,x+.112,'x',.035,1,8),'resin');
+    a(K.ext(web,x-.132,x+.132,'x',.046,1,8),'resin');
   }
   for (const z of [-4.1,-2.34,-.69,.82])
-    a(K.place(K.rib(9.8,.49,.2,.09),[0,roof,z],Y,X),'resin');
+    a(K.place(K.rib(9.8,.62,.24,.10),[0,roof,z],Y,X),'resin');
   for (const sy of [-1,1]) a(K.cbox(10.9,.19,.36,.04).translate(0,PY+sy*1.01,front-.14),'resin');
   const pad = K.hole(K.rrect(5.04,5.2,1.35,0,-3.38),K.rrHole(4.49,4.62,1.12,0,-3.38));
   a(K.ext(pad,roof-.16,roof+.49,'y',.053,1,7),'resin');
@@ -4050,7 +4087,7 @@ function buildIntake() {
         r(K.ext(band,-depth/2,depth/2,'z',K.detail<.7?0:.025,1,4).applyMatrix4(frame),'resin');
       };
       annulus(planes[0],.055,.12,.27);
-      for (const t of [.062,.156,.249,.361,.46,.564,.678,.814]) annulus(section(t),.31,.205,.09);
+      for (const t of [.062,.156,.249,.361,.46,.564,.678,.814]) annulus(section(t),.40,.22,.09);
       annulus(section(.898),.24,.34,.09);
       // Separate elastomer seal and through-bolted mounting flange.
       const flange = K.hole(K.rrect(3.79,4.62,.68,x,-c.z),K.rrHole(2.22,3.02,.91,x,-c.z));
@@ -4228,7 +4265,7 @@ function buildIntake() {
     [-22.17,21.25,-13.41],[-21.91,19.58,-10.08],[-20.46,18.81,-7.42]],.38,.26);
   sleeve([-22.17,21.25,-13.41],[0,-.59,1],.45,1.08);
   // Insulated B+ lead, crank position sensor, purge solenoid and timing-cover looms.
-  cable([[7.35,23.86,-9.55],[7.35,23.86,-9.05],[6.9,23.08,-8.63],
+  cable([[6.83,24.23,-9.01],[6.83,24.23,-8.51],[6.52,23.64,-8.28],
     [4.63,22.46,-8.22],[1.22,22.75,-8.30],[-2.05,22.51,-8.53],[-4.07,22.57,-8.23],
     [-5.93,23.32,-7.34]],.49);
   cable([[-5.17,-3.60,-18.93],[-6.31,-2.77,-18.93],[-7.31,.36,-18.45],
@@ -4410,18 +4447,18 @@ function buildOil() {
   const face=hb(P.cover,0);
   // The filter pad and filler neck grow out of the front casting. The removable
   // spin-on steel can, sealing ring and cap are independent of that casting.
-  const fx=-25.12,fz=-18.52,gx=-32.92,gz=-17.36;
-  const canLift=1.34,capLift=1.74;
+  const fx=-25.32,fz=-19.02,gx=-32.72,gz=-18.22;
+  const canLift=2.04,capLift=2.10,sx=-22.96,sy=6.24;
   // Blend the bases into the gallery casting and leave room for the pressure tapping.
-  const saddle=K.blob([{x:-25.02,y:7.32,r:1.51},{x:-22.45,y:5.57,r:1.64},
-    {x:-29.75,y:7.9,r:1.12},{x:-32.52,y:8.53,r:1.34}],.74,112);
+  const saddle=K.blob([{x:fx,y:7.96,r:1.51},{x:sx,y:sy,r:1.64},
+    {x:-29.75,y:7.9,r:1.12},{x:gx,y:8.53,r:1.34}],.74,112);
   face(K.ext(K.loopShape(saddle),-18.28,-16.29,'z',.38,3),'cast');
   face(K.lathe([[0,6.22],[2.74,6.22],[2.64,7.88,1],[2.76,8.62,1],[3.87,9.12,1],[4.01,9.36],
     [4.01,10.1],[3.79,10.15],[3.70,9.61],[2.49,9.61],[2.39,9.89],[0,9.89]],60).translate(fx,canLift,fz),'cast');
   face(K.torus(3.88,.119,'y',56,8).translate(fx,10.10+canLift,fz),'mach');
   face(K.cyl(.74,1.01,28).translate(fx,10.17+canLift,fz),'zinc');
-  for(const x of [-26.65,-23.57]){
-    face(K.place(K.rib(3.2,.68,.36,.13),[x,8.81,-20.12],[0,0,-1],[0,1,0]),'cast');
+  for(const x of [fx-1.54,fx+1.54]){
+    face(K.place(K.rib(3.2,.68,.36,.13),[x,9.51,fz-1.60],[0,0,-1],[0,1,0]),'cast');
   }
   face(K.lathe([[1.42,5.78],[2.55,5.78],[2.31,8.11,1],[1.89,11.62,1],[1.91,12.38],
     [2.31,12.88,1],[2.56,13.22],[2.56,13.61],[1.59,13.61],[1.48,13.54],[1.42,5.78]],44).translate(gx,capLift,gz),'cast');
@@ -4429,7 +4466,6 @@ function buildOil() {
   face(K.torus(1.98,.095,'y',42,8).translate(gx,13.66+capLift,gz),'seal');
   face(K.torus(2.32,.07,'y',42,8).translate(gx,13.61+capLift,gz),'mach');
   // Switch threaded into the machined land below the spin-on filter.
-  const sx=-22.44, sy=5.57;
   face(K.lathe([[0,-20.16],[1.15,-20.16],[1.23,-19.99],[1.36,-18.19],[0,-18.19]],26,'z').translate(sx,sy,0),'cast');
   p=part('oilSwitch','oil',2,'Oil pressure switch',[0,2,-16,-6],'Single terminal · warning lamp circuit',
     'A diaphragm responds to oil pressure in the gallery. The switch supplies an on or off signal for the warning light.');
@@ -4438,7 +4474,7 @@ function buildOil() {
   a(K.hex(.975,1.16,'z').translate(sx,sy,-20.88),'bronze');
   a(K.lathe([[0,-21.38],[.78,-21.38],[.82,-22.02],[.96,-22.11],[.91,-23.58,1],[.45,-23.96],[0,-23.96]],28,'z').translate(sx,sy,0),'plastic');
   a(K.torus(.904,.058,'z',28,7).translate(sx,sy,-22.47),'seal');
-  a(K.pipe([[sx,sy,-23.6],[-22.42,5.16,-23.71],[-22.37,4.24,-23.51]],.44,14,12),'rubber');
+  a(K.pipe([[sx,sy,-23.6],[sx,sy-.63,-23.71],[-22.37,4.24,-23.51]],.44,14,12),'rubber');
   conduit(a,[[-22.37,4.36,-23.51],[-22.64,3.15,-23.50],[-24.56,1.45,-22.68],[-25.45,1.08,-20.31]],.27,.18);
   p=part('fillCap','oil',2,'Oil filler cap',[0,11,-5],'Moulded cap · rubber seal',
     'The cap seals the oil fill passage at the front of the left bank. Raised grip bars let it turn by hand.');
@@ -4477,7 +4513,7 @@ function buildOil() {
   // The visible guide enters a bored land on the timing case. The blade
   // continues down inside the sump, clear of the chain and the pan flange.
   const tube=[[11.01,-6.27,-18.23],[11.94,-5.41,-18.59],[13.26,-3.86,-18.89],
-    [17.53,2.21,-18.94],[19.09,8.26,-19.31],[19.15,12.93,-19.23],[20.42,16.76,-18.33],[21.40,20.36,-17.91]];
+    [17.53,2.21,-18.94],[19.09,8.26,-19.31],[19.15,12.93,-19.23],[20.42,16.85,-18.30],[21.40,20.56,-17.81]];
   face(K.lathe([[.38,-18.58],[.86,-18.58],[1.2,-18.07],[1.32,-17.12],[.38,-17.12],[.38,-18.58]],28,'z').translate(10.97,-6.27,0),'cast');
   a(K.torus(.50,.151,'z',28,9).translate(10.97,-6.27,-18.61),'seal');
   a(K.pipe(tube,.31,95,16),'galvanized');
@@ -4535,10 +4571,14 @@ function buildOil() {
   p=part('radiator','oil',2,'Radiator hoses',[0,1,-24],'Reinforced moulded rubber',
     'The large hose carries hot coolant towards the radiator. The lower return feeds the pump through the thermostat. Their open ends show where the radiator connects in the car.');
   a=hb(p,0);
-  for (const pts of [
-    [end,[22.55,11.45,-21.46],[20.94,12.04,-24.71],[17.81,12.45,-26.02],[11.7,12.4,-26.16],
-      [5.59,12.47,-26.19],[1.38,13.38,-26.05],[-2.54,14.59,-25.93],[-5.14,14.73,-26.53],[-6.32,14.36,-28.45]],
-    [lower,[-28.35,-17.85,-21.65],[-28.67,-18.39,-24.64],[-29.37,-19.12,-26.51],[-29.57,-19.44,-29.13]]
+  // Rise past the tensioner before turning the open neck forward, outside
+  // the swept face of the compressor clutch. Retain the same tube resolution.
+  A.upperHose=[end,[22.55,11.45,-21.46],[20.94,13.34,-24.71],[17.81,14.22,-26.02],[11.7,13.62,-26.16],
+    [5.59,13.37,-26.19],[1.38,13.98,-26.05],[-.0693,13.9009,-26.168],[-4.0677,13.6397,-25.5809],
+    [-5.5965,14.2578,-25.2849],[-6.0164,14.5106,-25.2622],[-6.2575,14.6731,-25.2809],[-6.449,14.8123,-25.3187],
+    [-6.629,14.9517,-25.3757],[-6.8308,15.1163,-25.4616],[-6.9954,15.2553,-25.545]];
+  for (const pts of [A.upperHose,
+    [lower,[-28.35,-17.85,-21.65],[-28.67,-18.39,-24.64],[-29.16,-19.26,-26.51],[-29.14,-19.93,-29.55]]
   ]) {
     const curve=K.curve(pts), axis=curve.getTangent(1), ring=curve.getPoint(1);
     a(K.pipe(pts,1.985,80,26),'hose');
@@ -4658,15 +4698,21 @@ function update(th, st) {
   A.sprk.forEach(g => { g.rotation.z = th / 2; });
   /* each link spans two roller centres on the pitch line, so on a sprocket it sits as a chord with rollers in the seats */
   A.chains.forEach(ch => {
-    const N = ch.pts.length, L = ch.len, off = ((th * RP_CRANK) % L + L) % L, at = (s, o) => {
-      const u = (((s % L) + L) % L) / L * N, j = Math.floor(u) % N, t = u - Math.floor(u), a0 = ch.pts[j], a1 = ch.pts[(j + 1) % N];
-      o[0] = a0[0] + (a1[0] - a0[0]) * t; o[1] = a0[1] + (a1[1] - a0[1]) * t;
-    }, p0 = [0, 0], p1 = [0, 0];
-    for (let i = 0; i < ch.n; i++) {
-      const s = i * CH.P + off;
-      at(s - CH.P / 2, p0); at(s + CH.P / 2, p1);
-      _q.setFromAxisAngle(_z, Math.atan2(p1[1] - p0[1], p1[0] - p0[0]));
-      _v.set((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, ch.z); _m.compose(_v, _q, _s); ch.m[i & 1].setMatrixAt(i >> 1, _m);
+    const N=ch.pts.length, L=ch.len, off=th*RP_CRANK-CH.P/2;
+    // Adjacent links share one roller. Sample it once and use the unit
+    // chord directly as the rotation basis, including on the return span.
+    let x0,y0;
+    for(let i=0;i<=ch.n;i++){
+      const u=((off+i*CH.P)%L+L)%L/L*N, j=Math.floor(u), t=u-j;
+      const a=ch.pts[j%N], b=ch.pts[(j+1)%N];
+      const x=a[0]+(b[0]-a[0])*t, y=a[1]+(b[1]-a[1])*t;
+      if(i){
+        const dx=x-x0, dy=y-y0, inv=1/Math.sqrt(dx*dx+dy*dy);
+        const c=dx*inv, s=dy*inv;
+        _m.set(c,-s,0,(x0+x)/2, s,c,0,(y0+y)/2, 0,0,1,ch.z, 0,0,0,1);
+        ch.m[(i-1)&1].setMatrixAt((i-1)>>1,_m);
+      }
+      x0=x;y0=y;
     }
     ch.m[0].instanceMatrix.needsUpdate = ch.m[1].instanceMatrix.needsUpdate = true;
   });
@@ -8415,16 +8461,8 @@ function loop(now,waking){
   }
   if(!S.burn){
     currentSpark=0;sparkAt.fill(-Infinity);sparkUntil.fill(0);
-  }else if(!paused){
-    if(slow){
-      // Slow motion is an inspection of the current cycle at 1/40 speed. Its
-      // angles follow the live ignition map, while audio follows actual time.
-      for(const c of CY){
-        const age=cycleAngle(ang[c.n]+S.adv);
-        sparkAt[c.n]=visual-age;
-        if(age<visual-previous||age<3)currentSpark=c.n;
-      }
-    }
+  }else if(!paused&&slow){
+    currentSpark=FBCycle.inspectionSpark(visual,S.adv,sparkAt);
   }
   for(const c of CY){
     const m=A.tips[c.n],age=visual-sparkAt[c.n];

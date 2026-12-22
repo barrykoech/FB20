@@ -29,8 +29,57 @@ function sampleRadii(group,condition) {
   return {min,max};
 }
 
+function checkUpperHose({A,P,ENG}) {
+  ENG.updateMatrixWorld(true);
+  const curve=FBK.curve(A.upperHose), path=curve.getSpacedPoints(480);
+  const tip=path.at(-1),axis=curve.getTangent(1);
+  assert.ok(axis.z<-.25,'upper neck must face the radiator');
+  // The cut end must have an annular lip in the plane of the final tangent.
+  const lip=P.radiator.meshes.find(m=>m.material.name==='seal');
+  const pos=lip.geometry.attributes.position,v=new THREE.Vector3();
+  let bore=Infinity,rim=0,bend=Infinity;
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i).applyMatrix4(lip.matrixWorld).sub(tip);
+    if(v.length()>2.1||Math.abs(v.dot(axis))>.001)continue;
+    bore=Math.min(bore,v.length());rim=Math.max(rim,v.length());
+  }
+  near(bore,1.65,.01);near(rim,1.96,.01);
+  // Sample each spline span densely to catch tight kinks between tube rings.
+  const fine=curve.getPoints(1000*(A.upperHose.length-1));
+  for(let i=1;i<fine.length-1;i++){
+    const a=fine[i].clone().sub(fine[i-1]),b=fine[i+1].clone().sub(fine[i]);
+    bend=Math.min(bend,(a.length()+b.length())/(2*a.angleTo(b)));
+  }
+  assert.ok(bend>1.985,'upper hose folds into its bore');
+
+  // Test the actual belt, rollers, clutch and pulley triangles. Allow for
+  // raised bands and half the distance between adjacent centreline samples.
+  const tri=new THREE.Triangle(),box=new THREE.Box3();
+  const gaps={};
+  for(const id of ['belt','ac']){
+    let closest=3;
+    for(const m of P[id].meshes){
+      if(m.isInstancedMesh)continue; // moving belt print
+      const {index,attributes:{position}}=m.geometry;
+      const vertex=i=>index?index.getX(i):i;
+      for(let i=0;i<(index||position).count;i+=3){
+        tri.setFromAttributeAndIndices(position,vertex(i),vertex(i+1),vertex(i+2));
+        tri.a.applyMatrix4(m.matrixWorld);tri.b.applyMatrix4(m.matrixWorld);tri.c.applyMatrix4(m.matrixWorld);
+        box.setFromPoints([tri.a,tri.b,tri.c]).expandByScalar(3);
+        for(const p of path)if(box.containsPoint(p))
+          closest=Math.min(closest,tri.closestPointToPoint(p,v).distanceTo(p));
+      }
+    }
+    const gap=closest-2.03-curve.getLength()/(2*(path.length-1));
+    assert.ok(gap>.2,'insufficient upper hose clearance to '+id);
+    gaps[id]=+(gap*10).toFixed(2);
+  }
+  console.log('Upper hose bend radius and estimated clearances (mm)',{bend:+(bend*10).toFixed(2),...gaps});
+}
+
 (async () => {
   const M = await FBModel.build(), {A,P} = M;
+  checkUpperHose(M);
   const {wheels,wrap,pts,len,marks,offsets} = A.belt;
   const crank = wheels[0], n = pts.length;
   assert.deepEqual(wheels.map(q=>q.s), [1,-1,1,1,1,-1]);

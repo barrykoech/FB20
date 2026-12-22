@@ -6,8 +6,11 @@ const T = THREE, K = FBK, D = Math.PI / 180, TAU = Math.PI * 2;
 
 /* ---------- engine constants ---------- */
 const R = 4.5, L = 13.05, DECK = 20.85;
-const VA = 12 * D, VHX = DECK + 1.3, VY = 1.85, VZ = 1.6, DC = 10.2, RB = 1.8, LIFT = 0.9;
-const HX = VHX + DC * Math.cos(VA), CAMY = VY + DC * Math.sin(VA);
+const {VA,VHX,VY,VZ,HX,CAMY}=FBHeads.layout, RB=1.8, LIFT=.9;
+// A finger follower lets the cam sit off the valve axis. Locate it in the
+// same stem/normal frame used by the pivot, roller and lobe envelope.
+const CAM_U=(HX-VHX)*Math.cos(VA)+(CAMY-VY)*Math.sin(VA);
+const CAM_V=(CAMY-VY)*Math.cos(VA)-(HX-VHX)*Math.sin(VA);
 /* 113 mm between cylinders of a bank, throws 56.5 mm apart along the crank */
 const CY = [{n: 1, b: 1, z: -8.475}, {n: 2, b: -1, z: -2.825},
             {n: 3, b: 1, z: 2.825}, {n: 4, b: -1, z: 8.475}];
@@ -398,7 +401,7 @@ function buildRotating() {
    toward the cam. V points away from the plug, toward the outside of the head.
    The circular pad wipes across the stem as the arm swings about the Z pin. */
 const PIVOT_U = 7.82, ARM = 2.30, PAD = 0.23, ROLLER = 0.72, ROLLER_V = 1.0;
-const ROLLER_U = DC - Math.sqrt((RB + ROLLER) ** 2 - ROLLER_V ** 2);
+const ROLLER_U = CAM_U - Math.sqrt((RB + ROLLER) ** 2 - (ROLLER_V-CAM_V) ** 2);
 const PIN_X = ROLLER_U - PIVOT_U, PIN_Y = ROLLER_V - ARM;
 const SPRING_BASE = 3.6, RETAINER = 6.65;
 
@@ -414,7 +417,7 @@ function rollerProfile(hand, duration) {
     const dl = q >= 1 ? 0 : -Math.sign(t) * RATE / w * Math.min(q / NOSE, 1, (1 - q) / RAMP);
     const sn = liftAt(q) / ARM, co = Math.sqrt(1 - sn * sn), dAngle = dl / (ARM * co);
     const ru = PIN_X * co + PIN_Y * sn, rv = PIN_Y * co - PIN_X * sn;
-    const x = PIVOT_U + ru - DC, y = hand * (ARM + rv);
+    const x = PIVOT_U + ru - CAM_U, y = hand * (ARM + rv - CAM_V);
     const dx = rv * dAngle + y, dy = -hand * ru * dAngle - x, speed = Math.hypot(dx, dy);
     const rate = 1 - speed / ROLLER;
     if (i) spin[i] = spin[i - 1] + (lastRate + rate) * step / 2;
@@ -539,7 +542,7 @@ function buildHeads() {
       const p0 = new T.Vector3(X(VHX), s * VY, c.z + dz);
       const basis = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(u, v, new T.Vector3(0, 0, hand)));
       items.push({c, s, u, v, p0, hand, basis, profile: profiles[s], rollerRadius: ROLLER, padRadius: PAD,
-        camCenter: p0.clone().addScaledVector(u, DC), pivot: p0.clone().addScaledVector(u, PIVOT_U).addScaledVector(v, ARM),
+        camCenter: new T.Vector3(X(HX),s*CAMY,p0.z), pivot: p0.clone().addScaledVector(u, PIVOT_U).addScaledVector(v, ARM),
         roller: new T.Vector3(), pad: new T.Vector3(), springSeat: p0.clone().addScaledVector(u, SPRING_BASE)});
     } });
     const I = items.map(() => new T.Matrix4());
@@ -580,23 +583,23 @@ function buildHeads() {
     const c2 = hb(vc, b), root = DECK + 9.62, crest = HX + 3.16, web = HX + 2.52;
     // Thin-walled casting around the rotating lobes. The narrow centre web carries
     // the plug seals. X is measured outwards from the crank on either bank.
-    const rim = () => K.hole(K.rrect(BL + 0.14, 15.28, 0.82), K.rrHole(BL - 1.35, 13.94, 0.39));
+    const rim = (inner=14.18) => K.hole(K.rrect(BL + 0.14, 16.98, 0.82), K.rrHole(BL - 1.35, inner, 0.39));
     c2(K.ext(rim(), X(root), X(root + 0.11), 'x', 0.02, 1, 6), 'seal');
-    c2(K.ext(rim(), X(root + 0.11), X(root + 0.39), 'x', 0.055, 1, 6), 'valveCover');
+    c2(K.ext(rim(14.64), X(root + 0.11), X(root + 0.39), 'x', 0.055, 1, 6), 'valveCover');
     const shell = new T.Shape();
-    shell.moveTo(root + 0.29, 7.44); shell.lineTo(HX + 1.06, 7.44);
-    shell.quadraticCurveTo(crest, 7.44, crest, 5.48); shell.lineTo(crest, 2.86);
+    shell.moveTo(root + 0.29, 8.39); shell.lineTo(HX + 1.06, 8.39);
+    shell.quadraticCurveTo(crest, 8.39, crest, 6.43); shell.lineTo(crest, 2.86);
     shell.quadraticCurveTo(crest, 1.69, web, 1.14); shell.lineTo(web - 0.43, 1.14);
     shell.quadraticCurveTo(crest - 0.43, 1.88, crest - 0.43, 2.92);
-    shell.lineTo(crest - 0.43, 5.43); shell.quadraticCurveTo(crest - 0.43, 7, HX + 1.06, 7);
-    shell.lineTo(root + 0.29, 7); shell.closePath();
+    shell.lineTo(crest - 0.43, 6.38); shell.quadraticCurveTo(crest - 0.43, 7.95, HX + 1.06, 7.95);
+    shell.lineTo(root + 0.29, 7.95); shell.closePath();
     const bridge = K.rrect(BL - 0.34, 2.32, 0.09);
     cs.forEach(c => bridge.holes.push(K.circ(0.99, -c.z, 0)));
     c2(K.ext(bridge, X(web - 0.43), X(web), 'x', 0.04, 1, 12), 'valveCover');
     // End walls close the cavity. The two front bores let the cam snouts
     // pass through to the timing drive without intersecting a solid end cap.
-    const endProfile = [[root + 0.3, 7.39], [HX + 1.05, 7.39], [HX + 1.91, 7.22],
-      [crest - 0.51, 6.81], [crest - 0.12, 6.18], [crest - 0.04, 5.45], [crest - 0.04, 2.88],
+    const endProfile = [[root + 0.3, 8.34], [HX + 1.05, 8.34], [HX + 1.91, 8.17],
+      [crest - 0.51, 7.76], [crest - 0.12, 7.13], [crest - 0.04, 6.40], [crest - 0.04, 2.88],
       [crest - 0.18, 2.0], [web - 0.06, 1.12]];
     const endWall = () => K.poly(endProfile.concat(endProfile.slice().reverse().map(([x, y]) => [x, -y])));
     const frontWall = endWall();
@@ -613,7 +616,7 @@ function buildHeads() {
         c2(K.place(K.rib(2.8, 0.35, 0.24, 0.10), [X(crest - 0.05), sy * 4.18, z], [b, 0, 0], [0, 1, 0]), 'valveCover');
       }
       for (const z of [-12.4, -6.2, 0, 6.2, 12.4]) {
-        const y = sy * 7.74;
+        const y = sy * 8.67;
         c2(K.xf(K.cyl(0.78, 1.23, 16, 'x'), [X(root + 0.75), y, z]), 'valveCover');
         c2(K.xf(K.cyl(0.73, 0.11, 16, 'x'), [X(root + 1.41), y, z]), 'seal');
         cb.push([[X(root + 1.46), y, z], [b, 0, 0]]);
@@ -645,7 +648,7 @@ function buildHeads() {
       c2(K.rbox(4.42,.20,11.45,.082).translate(-34.63,8.76,3.7),'galvanized');
       c2(K.rbox(.18,2.22,11.45,.07).translate(-36.75,7.7,3.7),'galvanized');
       for(const z of [-1,8.25]){
-        c2(K.rbox(.25,1.52,1.22,.10).translate(-33.1,8.11,z),'galvanized');
+        c2(K.rbox(.25,.54,1.22,.10).translate(-33.1,8.61,z),'galvanized');
         c2(K.hex(.57,.36).translate(-33.55,9.04,z),'zinc');
       }
       for(const z of [.23,2.32,4.41,6.5]){
@@ -1118,14 +1121,15 @@ function buildAccessory() {
   a(K.cyl(.84,1.87,24,'z').translate(17.01,20.19,-19.42),'cast');
   a(driveFastener(.54,.47,true).translate(17.01,20.19,-20.34),'zinc');
   // B+ terminal with an insulating elbow and corrugated strain relief.
-  barrel(K.rbox(2.22,2.16,2.27,.30).translate(-2.96,5.62,-11.82),'plastic');
-  barrel(K.cyl(.84,.92,20).translate(-3,6.61,-11.53),'seal');
-  barrel(K.rbox(2.05,1.69,2.51,.50).translate(-3,7.11,-11.53),'redBoot');
-  barrel(K.rbox(2.13,.20,2.38,.098).translate(-3,6.72,-11.54),'redBoot');
-  barrel(K.rbox(.58,.66,.22,.08).translate(-3,6.78,-12.75),'redBoot');
-  barrel(K.cyl(.68,.99,24,'z').translate(-3,7.11,-10.04),'redBoot');
+  const terminal=(g,key)=>barrel(g.translate(-.52,.37,.54),key);
+  terminal(K.rbox(2.22,2.16,2.27,.30).translate(-2.96,5.62,-11.82),'plastic');
+  terminal(K.cyl(.84,.92,20).translate(-3,6.61,-11.53),'seal');
+  terminal(K.rbox(2.05,1.69,2.51,.50).translate(-3,7.11,-11.53),'redBoot');
+  terminal(K.rbox(2.13,.20,2.38,.098).translate(-3,6.72,-11.54),'redBoot');
+  terminal(K.rbox(.58,.66,.22,.08).translate(-3,6.78,-12.75),'redBoot');
+  terminal(K.cyl(.68,.99,24,'z').translate(-3,7.11,-10.04),'redBoot');
   for (let i=0; i<3; i++)
-    barrel(K.torus(.67,.072,'z',20,5).translate(-3,7.11,-9.78-.20*i),'redBoot');
+    terminal(K.torus(.67,.072,'z',20,5).translate(-3,7.11,-9.78-.20*i),'redBoot');
   barrel(K.rbox(2.05,1.59,1.61,.25).translate(2.64,4.09,-11.13),'plastic');
   barrel(K.rbox(2.18,1.68,.27,.105).translate(2.64,4.09,-10.56),'satinPlastic');
   barrel(K.rbox(.90,.35,1.13,.12).translate(2.64,4.88,-10.93),'plugGrey');
@@ -1335,14 +1339,14 @@ function buildIntake() {
   for (const x of [-4.87,-2.49,0,2.49,4.87]) {
     const zEnd = x===0 ? .81 : 6.18;
     const web = new T.Shape();
-    web.moveTo(-zEnd,roof-.19); web.lineTo(-zEnd,roof+.45);
-    web.lineTo(4.86,roof+.45); web.quadraticCurveTo(6.60,roof+.45,6.60,roof-1.38);
+    web.moveTo(-zEnd,roof-.19); web.lineTo(-zEnd,roof+.58);
+    web.lineTo(4.86,roof+.58); web.quadraticCurveTo(6.60,roof+.58,6.60,roof-1.38);
     web.lineTo(6.60,PY-2.42); web.lineTo(6.03,PY-2.80); web.lineTo(6.03,roof-1.2);
     web.quadraticCurveTo(6.03,roof-.19,4.98,roof-.19); web.closePath();
-    a(K.ext(web,x-.112,x+.112,'x',.035,1,8),'resin');
+    a(K.ext(web,x-.132,x+.132,'x',.046,1,8),'resin');
   }
   for (const z of [-4.1,-2.34,-.69,.82])
-    a(K.place(K.rib(9.8,.49,.2,.09),[0,roof,z],Y,X),'resin');
+    a(K.place(K.rib(9.8,.62,.24,.10),[0,roof,z],Y,X),'resin');
   for (const sy of [-1,1]) a(K.cbox(10.9,.19,.36,.04).translate(0,PY+sy*1.01,front-.14),'resin');
   const pad = K.hole(K.rrect(5.04,5.2,1.35,0,-3.38),K.rrHole(4.49,4.62,1.12,0,-3.38));
   a(K.ext(pad,roof-.16,roof+.49,'y',.053,1,7),'resin');
@@ -1520,7 +1524,7 @@ function buildIntake() {
         r(K.ext(band,-depth/2,depth/2,'z',K.detail<.7?0:.025,1,4).applyMatrix4(frame),'resin');
       };
       annulus(planes[0],.055,.12,.27);
-      for (const t of [.062,.156,.249,.361,.46,.564,.678,.814]) annulus(section(t),.31,.205,.09);
+      for (const t of [.062,.156,.249,.361,.46,.564,.678,.814]) annulus(section(t),.40,.22,.09);
       annulus(section(.898),.24,.34,.09);
       // Separate elastomer seal and through-bolted mounting flange.
       const flange = K.hole(K.rrect(3.79,4.62,.68,x,-c.z),K.rrHole(2.22,3.02,.91,x,-c.z));
@@ -1698,7 +1702,7 @@ function buildIntake() {
     [-22.17,21.25,-13.41],[-21.91,19.58,-10.08],[-20.46,18.81,-7.42]],.38,.26);
   sleeve([-22.17,21.25,-13.41],[0,-.59,1],.45,1.08);
   // Insulated B+ lead, crank position sensor, purge solenoid and timing-cover looms.
-  cable([[7.35,23.86,-9.55],[7.35,23.86,-9.05],[6.9,23.08,-8.63],
+  cable([[6.83,24.23,-9.01],[6.83,24.23,-8.51],[6.52,23.64,-8.28],
     [4.63,22.46,-8.22],[1.22,22.75,-8.30],[-2.05,22.51,-8.53],[-4.07,22.57,-8.23],
     [-5.93,23.32,-7.34]],.49);
   cable([[-5.17,-3.60,-18.93],[-6.31,-2.77,-18.93],[-7.31,.36,-18.45],
@@ -1880,18 +1884,18 @@ function buildOil() {
   const face=hb(P.cover,0);
   // The filter pad and filler neck grow out of the front casting. The removable
   // spin-on steel can, sealing ring and cap are independent of that casting.
-  const fx=-25.12,fz=-18.52,gx=-32.92,gz=-17.36;
-  const canLift=1.34,capLift=1.74;
+  const fx=-25.32,fz=-19.02,gx=-32.72,gz=-18.22;
+  const canLift=2.04,capLift=2.10,sx=-22.96,sy=6.24;
   // Blend the bases into the gallery casting and leave room for the pressure tapping.
-  const saddle=K.blob([{x:-25.02,y:7.32,r:1.51},{x:-22.45,y:5.57,r:1.64},
-    {x:-29.75,y:7.9,r:1.12},{x:-32.52,y:8.53,r:1.34}],.74,112);
+  const saddle=K.blob([{x:fx,y:7.96,r:1.51},{x:sx,y:sy,r:1.64},
+    {x:-29.75,y:7.9,r:1.12},{x:gx,y:8.53,r:1.34}],.74,112);
   face(K.ext(K.loopShape(saddle),-18.28,-16.29,'z',.38,3),'cast');
   face(K.lathe([[0,6.22],[2.74,6.22],[2.64,7.88,1],[2.76,8.62,1],[3.87,9.12,1],[4.01,9.36],
     [4.01,10.1],[3.79,10.15],[3.70,9.61],[2.49,9.61],[2.39,9.89],[0,9.89]],60).translate(fx,canLift,fz),'cast');
   face(K.torus(3.88,.119,'y',56,8).translate(fx,10.10+canLift,fz),'mach');
   face(K.cyl(.74,1.01,28).translate(fx,10.17+canLift,fz),'zinc');
-  for(const x of [-26.65,-23.57]){
-    face(K.place(K.rib(3.2,.68,.36,.13),[x,8.81,-20.12],[0,0,-1],[0,1,0]),'cast');
+  for(const x of [fx-1.54,fx+1.54]){
+    face(K.place(K.rib(3.2,.68,.36,.13),[x,9.51,fz-1.60],[0,0,-1],[0,1,0]),'cast');
   }
   face(K.lathe([[1.42,5.78],[2.55,5.78],[2.31,8.11,1],[1.89,11.62,1],[1.91,12.38],
     [2.31,12.88,1],[2.56,13.22],[2.56,13.61],[1.59,13.61],[1.48,13.54],[1.42,5.78]],44).translate(gx,capLift,gz),'cast');
@@ -1899,7 +1903,6 @@ function buildOil() {
   face(K.torus(1.98,.095,'y',42,8).translate(gx,13.66+capLift,gz),'seal');
   face(K.torus(2.32,.07,'y',42,8).translate(gx,13.61+capLift,gz),'mach');
   // Switch threaded into the machined land below the spin-on filter.
-  const sx=-22.44, sy=5.57;
   face(K.lathe([[0,-20.16],[1.15,-20.16],[1.23,-19.99],[1.36,-18.19],[0,-18.19]],26,'z').translate(sx,sy,0),'cast');
   p=part('oilSwitch','oil',2,'Oil pressure switch',[0,2,-16,-6],'Single terminal · warning lamp circuit',
     'A diaphragm responds to oil pressure in the gallery. The switch supplies an on or off signal for the warning light.');
@@ -1908,7 +1911,7 @@ function buildOil() {
   a(K.hex(.975,1.16,'z').translate(sx,sy,-20.88),'bronze');
   a(K.lathe([[0,-21.38],[.78,-21.38],[.82,-22.02],[.96,-22.11],[.91,-23.58,1],[.45,-23.96],[0,-23.96]],28,'z').translate(sx,sy,0),'plastic');
   a(K.torus(.904,.058,'z',28,7).translate(sx,sy,-22.47),'seal');
-  a(K.pipe([[sx,sy,-23.6],[-22.42,5.16,-23.71],[-22.37,4.24,-23.51]],.44,14,12),'rubber');
+  a(K.pipe([[sx,sy,-23.6],[sx,sy-.63,-23.71],[-22.37,4.24,-23.51]],.44,14,12),'rubber');
   conduit(a,[[-22.37,4.36,-23.51],[-22.64,3.15,-23.50],[-24.56,1.45,-22.68],[-25.45,1.08,-20.31]],.27,.18);
   p=part('fillCap','oil',2,'Oil filler cap',[0,11,-5],'Moulded cap · rubber seal',
     'The cap seals the oil fill passage at the front of the left bank. Raised grip bars let it turn by hand.');
@@ -1947,7 +1950,7 @@ function buildOil() {
   // The visible guide enters a bored land on the timing case. The blade
   // continues down inside the sump, clear of the chain and the pan flange.
   const tube=[[11.01,-6.27,-18.23],[11.94,-5.41,-18.59],[13.26,-3.86,-18.89],
-    [17.53,2.21,-18.94],[19.09,8.26,-19.31],[19.15,12.93,-19.23],[20.42,16.76,-18.33],[21.40,20.36,-17.91]];
+    [17.53,2.21,-18.94],[19.09,8.26,-19.31],[19.15,12.93,-19.23],[20.42,16.85,-18.30],[21.40,20.56,-17.81]];
   face(K.lathe([[.38,-18.58],[.86,-18.58],[1.2,-18.07],[1.32,-17.12],[.38,-17.12],[.38,-18.58]],28,'z').translate(10.97,-6.27,0),'cast');
   a(K.torus(.50,.151,'z',28,9).translate(10.97,-6.27,-18.61),'seal');
   a(K.pipe(tube,.31,95,16),'galvanized');
@@ -2005,10 +2008,14 @@ function buildOil() {
   p=part('radiator','oil',2,'Radiator hoses',[0,1,-24],'Reinforced moulded rubber',
     'The large hose carries hot coolant towards the radiator. The lower return feeds the pump through the thermostat. Their open ends show where the radiator connects in the car.');
   a=hb(p,0);
-  for (const pts of [
-    [end,[22.55,11.45,-21.46],[20.94,12.04,-24.71],[17.81,12.45,-26.02],[11.7,12.4,-26.16],
-      [5.59,12.47,-26.19],[1.38,13.38,-26.05],[-2.54,14.59,-25.93],[-5.14,14.73,-26.53],[-6.32,14.36,-28.45]],
-    [lower,[-28.35,-17.85,-21.65],[-28.67,-18.39,-24.64],[-29.37,-19.12,-26.51],[-29.57,-19.44,-29.13]]
+  // Rise past the tensioner before turning the open neck forward, outside
+  // the swept face of the compressor clutch. Retain the same tube resolution.
+  A.upperHose=[end,[22.55,11.45,-21.46],[20.94,13.34,-24.71],[17.81,14.22,-26.02],[11.7,13.62,-26.16],
+    [5.59,13.37,-26.19],[1.38,13.98,-26.05],[-.0693,13.9009,-26.168],[-4.0677,13.6397,-25.5809],
+    [-5.5965,14.2578,-25.2849],[-6.0164,14.5106,-25.2622],[-6.2575,14.6731,-25.2809],[-6.449,14.8123,-25.3187],
+    [-6.629,14.9517,-25.3757],[-6.8308,15.1163,-25.4616],[-6.9954,15.2553,-25.545]];
+  for (const pts of [A.upperHose,
+    [lower,[-28.35,-17.85,-21.65],[-28.67,-18.39,-24.64],[-29.16,-19.26,-26.51],[-29.14,-19.93,-29.55]]
   ]) {
     const curve=K.curve(pts), axis=curve.getTangent(1), ring=curve.getPoint(1);
     a(K.pipe(pts,1.985,80,26),'hose');
@@ -2128,15 +2135,21 @@ function update(th, st) {
   A.sprk.forEach(g => { g.rotation.z = th / 2; });
   /* each link spans two roller centres on the pitch line, so on a sprocket it sits as a chord with rollers in the seats */
   A.chains.forEach(ch => {
-    const N = ch.pts.length, L = ch.len, off = ((th * RP_CRANK) % L + L) % L, at = (s, o) => {
-      const u = (((s % L) + L) % L) / L * N, j = Math.floor(u) % N, t = u - Math.floor(u), a0 = ch.pts[j], a1 = ch.pts[(j + 1) % N];
-      o[0] = a0[0] + (a1[0] - a0[0]) * t; o[1] = a0[1] + (a1[1] - a0[1]) * t;
-    }, p0 = [0, 0], p1 = [0, 0];
-    for (let i = 0; i < ch.n; i++) {
-      const s = i * CH.P + off;
-      at(s - CH.P / 2, p0); at(s + CH.P / 2, p1);
-      _q.setFromAxisAngle(_z, Math.atan2(p1[1] - p0[1], p1[0] - p0[0]));
-      _v.set((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, ch.z); _m.compose(_v, _q, _s); ch.m[i & 1].setMatrixAt(i >> 1, _m);
+    const N=ch.pts.length, L=ch.len, off=th*RP_CRANK-CH.P/2;
+    // Adjacent links share one roller. Sample it once and use the unit
+    // chord directly as the rotation basis, including on the return span.
+    let x0,y0;
+    for(let i=0;i<=ch.n;i++){
+      const u=((off+i*CH.P)%L+L)%L/L*N, j=Math.floor(u), t=u-j;
+      const a=ch.pts[j%N], b=ch.pts[(j+1)%N];
+      const x=a[0]+(b[0]-a[0])*t, y=a[1]+(b[1]-a[1])*t;
+      if(i){
+        const dx=x-x0, dy=y-y0, inv=1/Math.sqrt(dx*dx+dy*dy);
+        const c=dx*inv, s=dy*inv;
+        _m.set(c,-s,0,(x0+x)/2, s,c,0,(y0+y)/2, 0,0,1,ch.z, 0,0,0,1);
+        ch.m[(i-1)&1].setMatrixAt((i-1)>>1,_m);
+      }
+      x0=x;y0=y;
     }
     ch.m[0].instanceMatrix.needsUpdate = ch.m[1].instanceMatrix.needsUpdate = true;
   });

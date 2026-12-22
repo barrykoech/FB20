@@ -3,6 +3,9 @@
 (function () {
 'use strict';
 const T = THREE, K = FBK, PI = Math.PI, tau = 2 * PI;
+// FB20 included valve angle 27°, cam spacing 104 mm. The height of the
+// chamber roof and the lateral position of the cam carrier are estimates.
+const layout=Object.freeze({VA:13.5*PI/180,VHX:22.1476,VY:1.85,VZ:1.6,HX:32.25,CAMY:5.2});
 const N = K.detail < .75 ? 16 : 32;
 const ring = (n, point) => Array.from({length:n}, (_,j) => point(tau * j / n, j));
 
@@ -38,7 +41,7 @@ function build({a, b, cs, A, DECK, BL, VA, VHX, VY, VZ}) {
   const X = x => b * x, half = N * 3 / 4;
   A.ports = A.ports || {};
   const bolts = b > 0 ? [-13.675,-2.825,8.025] : [-8.025,2.825,13.675];
-  const wall = 6.56, edge = 7.20;
+  const wall = 6.84, edge = 7.20;
   function deck(w, h, bore) {
     const sh = K.rrect(w, h, 1.05);
     for (const c of cs) {
@@ -219,7 +222,7 @@ function build({a, b, cs, A, DECK, BL, VA, VHX, VY, VZ}) {
 // the bridge but get separate retaining bolts and polished bearing lands.
 function bearing(a,b,hx,cy,z,deck) {
   const x0=deck+8.15, x1=hx+1.68;
-  const shape=K.rrect(x1-x0,13.72,.44,b*(x0+x1)/2,0);
+  const shape=K.rrect(x1-x0,14.96,.44,b*(x0+x1)/2,0);
   for(const s of [1,-1]) {
     shape.holes.push(K.circ(1.53,b*hx,s*cy));
     const bush=K.lathe([[1.474,-.56],[1.54,-.56],[1.54,.56],[1.474,.56],[1.474,-.56]],32,'z');
@@ -228,5 +231,5 @@ function bearing(a,b,hx,cy,z,deck) {
   shape.holes.push(K.rrHole(2.9,2.04,.66,b*(hx-.52),0));
   a(K.ext(shape,z-.58,z+.58,'z',.05,1,16),'cast');
 }
-window.FBHeads={build,bearing};
+window.FBHeads={layout,build,bearing};
 })();

@@ -156,9 +156,9 @@ function phys(o, nz, flags) {
           fbWorld=fbLevel*fbWorld;
           fbDir=fbLevel*fbDir;
           vec3 fbScale=1.0/vec3(96.,67.2,86.4);
-          float nearOcclusion=texture(fbField,.5+(fbWorld+1.65*fbDir)*fbScale).r;
-          float farOcclusion=texture(fbField,.5+(fbWorld+3.6*fbDir)*fbScale).r;
-          float contact=fbContact*smoothstep(.018,.48,.72*nearOcclusion+.28*farOcclusion);
+          float nearOcclusion=texture(fbField,.5+(fbWorld+1.23*fbDir)*fbScale).r;
+          float farOcclusion=texture(fbField,.5+(fbWorld+3.2*fbDir)*fbScale).r;
+          float contact=fbContact*smoothstep(.055,.445,.72*nearOcclusion+.28*farOcclusion);
           #ifdef FB_SAND
             // Slightly warmer deposits collect where oil and dust are sheltered
             // by bolt heads and flanges. Keep exposed machined faces clean.
@@ -187,27 +187,27 @@ function phys(o, nz, flags) {
 
 /* [colour, metalness, roughness, noise [scale, bump, roughness spread, colour spread], extra] */
 const DEF = {
-  cast:    [0xa2a3a2, 0.63, 0.51, [1.52, 0.015, 0.105, 0.06], {}, {sand: true}],
+  cast:    [0xb5b6b8, 0.57, 0.44, [.93, .019, .13, .082], {}, {sand: true}],
   aluminum:[0xbabec3, 0.76, 0.405, [1.65,0.017,0.11,0.06], {}, {sand:true}],
-  valveCover:[0xa7a7a4,0.67,.475,[1.75,.014,.10,.063],{},{sand:true}],
+  valveCover:[0xbcbec0,0.60,.405,[.92,.021,.14,.09],{},{sand:true}],
   galvanized:[0xa6afa3,.91,.35,[3,.006,.08,.043]],
   weldTint:[0x86634f,.83,.53,[3,.019,.14,.15]],
   weld:    [0x8e8171,.94,.36,[3.5,.034,.16,.1]],
   oxidized:[0x80624a,.65,.59,[1.65,.056,.21,.18],{},{sand:true}],
   substrate:[0xb59374,0,.84,[4.6,.021,.17,.13],{specularIntensity:.23},{cells:true}],
   exhaustDark:[0x2f2a27,.46,.77,[2.4,.034,.12,.12]],
-  pulleyBlack:[0x191a21,.39,.30,[2.6,.012,.045,.024],{clearcoat:.41,clearcoatRoughness:.21}],
-  passivated:[0x858e84,.87,.345,[2.4,.016,.13,.095],{},{mach:true}],
+  pulleyBlack:[0x313136,.27,.305,[2.6,.012,.045,.024],{clearcoat:.41,clearcoatRoughness:.21}],
+  passivated:[0xabb6b4,.73,.39,[2.4,.016,.13,.095],{},{mach:true}],
   panEnamel:[0x222329,.27,.395,[2.65,.015,.074,.042],{clearcoat:.33,clearcoatRoughness:.29}],
-  enamel:  [0x151820,.32,.29,[2,.01,.043,.024],{clearcoat:.58,clearcoatRoughness:.175}],
-  beltRubber:[0x292629,0,.76,[6,.03,.12,.065],{sheen:.35,sheenRoughness:.75,sheenColor:0x544f47}],
+  enamel:  [0x292b35,.22,.30,[2,.01,.043,.024],{clearcoat:.58,clearcoatRoughness:.175}],
+  beltRubber:[0x373337,0,.74,[6,.03,.12,.065],{sheen:.35,sheenRoughness:.75,sheenColor:0x544f47}],
   redBoot: [0xca2835,0,.43,[3,.008,.06,.04],{ior:1.48},{polymer:true}],
   yellowPlastic:[0xf9bf1e,0,.38,[4,.009,.052,.023],{ior:1.47},{polymer:true}],
   bluePlastic:[0x2066ab,0,.39,[3,.014,.04,.026],{ior:1.48},{polymer:true}],
-  satinPlastic:[0x23252a,0,.415,[2,.011,.062,.029],{ior:1.49},{polymer:true}],
+  satinPlastic:[0x2b2d35,0,.415,[2,.011,.062,.029],{ior:1.49},{polymer:true}],
   plugGrey:[0x727478,0,.47,[2.1,.012,.07,.04],{ior:1.49},{polymer:true}],
   translucent:[0xd5dbcc,0,.39,[2,.01,.05,.03],{ior:1.46},{polymer:true}],
-  hose:    [0x202229,0,.655,[2.85,.021,.105,.075],{sheen:.25,sheenRoughness:.74,sheenColor:0x545258}],
+  hose:    [0x292a31,0,.635,[2.85,.021,.105,.075],{sheen:.25,sheenRoughness:.74,sheenColor:0x545258}],
   oilSteel:[0xb5b2a7, 0.96, 0.21, [3, 0.002, 0.065, 0.016], {clearcoat: 0.62, clearcoatRoughness: 0.115}],
   bronze:  [0xbf9055, 0.93, 0.32, [5, 0.005, 0.045, 0.026], {clearcoat: 0.22, clearcoatRoughness: 0.19}],
   seal:    [0x322d29, 0.01, 0.64, [5, 0.02, 0.09, 0.04]],
@@ -225,13 +225,13 @@ const DEF = {
   bolt:    [0x9fa3a8, 1.0, 0.4, [6, 0.01, 0.08, 0.05]],
   iron:    [0x55585c, 0.7, 0.66, [3, 0.02, 0.18, 0.12], {}, {sand: true}],
   carbon:  [0x2d2b29, 0.3, 0.8, [3, 0.1, 0.1, 0.2]],
-  resin:   [0x1b1d23,0,.35,[1.4,.012,.05,.035],{ior:1.51,specularIntensity:.93},{polymer:true}],
+  resin:   [0x30313a,0,.36,[1.4,.012,.05,.035],{ior:1.51,specularIntensity:.93},{polymer:true}],
   plastic: [0x1d1e22,0,.46,[3.2,.023,.065,.04],{ior:1.47},{polymer:true}],
   rubber:  [0x131313, 0.0, 0.86, [4, 0.03, 0.08, 0.06], {sheen: 0.35, sheenRoughness: 0.75, sheenColor: 0x5e5e5e}],
   ceramic: [0xebe8df, 0.0, 0.28, [5, 0.004, 0.04, 0.03]],
   heat:    [0x77736d, 1.0, 0.42, [1.6, 0.05, 0.16, 0.1], {}, {heat: true}],
   shield:  [0xc6c3b9,.84,.395,[1.6,.024,.13,.07]],
-  loom:    [0x18191b, 0.0, 0.66, [5, 0.02, 0.08, 0.04]],
+  loom:    [0x1c1e25, 0.0, 0.66, [5, 0.02, 0.08, 0.04]],
   stain:   [0xa9a6a0, 1.0, 0.34, [2.0, 0.015, 0.12, 0.05]],
   gasket:  [0x6a6e72, 0.8, 0.45, [5, 0.04, 0.1, 0.08]],
   blue:    [0x2c4f7c, 0, 0.42, [5, 0.015, 0.1, 0.05], {ior:1.5},{polymer:true}],
@@ -250,24 +250,24 @@ function material(key) {
 /* a small studio rendered once to a PMREM cube: soft boxes and a warm floor give metal something to reflect */
 function studio(ren) {
   const sc = new T.Scene();
-  sc.add(new T.Mesh(new T.BoxGeometry(40, 24, 40), new T.MeshBasicMaterial({color: new T.Color(0.19, 0.185, 0.18), side: T.BackSide})));
+  sc.add(new T.Mesh(new T.BoxGeometry(40, 24, 40), new T.MeshBasicMaterial({color: new T.Color(0.173, 0.174, 0.18), side: T.BackSide})));
   const panel = (w, h, p, i, warm) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({color: new T.Color(i, i * (warm || 1), i * (warm || 1) * (warm || 1)), side: T.DoubleSide}));
     m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); sc.add(m);
   };
-  panel(18, 9, [0, 11, 2], 3.7);
+  panel(18, 9, [0, 11, 2], 3.05);
   panel(16, 5, [-5,9,-13],3.25,1.012);
-  panel(4,12,[15,1,-11],2.2,.992);
-  panel(9,7,[-10,-7,-14],1.35,.98);
+  panel(5,14,[15,1,-11],3.8,.992);
+  panel(11,7,[-10,-7,-14],2.35,.99);
   panel(15,6,[0,-9,7],1.28,1.015);
-  panel(6, 13, [-17, 3, 6], 2.4, 0.97);
-  panel(5, 11, [17, 4, -7], 1.3, 1.02);
+  panel(8, 14, [-17, 3, 6], 5.3, 0.994);
+  panel(7, 13, [17, 4, -7], 2.75, 1.008);
   panel(14, 9, [18, 2, 9], 1.1);
-  panel(12, 8, [-6, 3, -19], 0.9);
+  panel(13, 9, [-6, 3, -19], 2.02,1.015);
   panel(20, 2, [0, 1.5, 18], 1.4);
   panel(20, 1.5, [0, 5, -18], 1.8);
   panel(1.3, 15, [10, -1, -18], 3.25, 1.03);
-  panel(1.0, 11, [-14, -1, -15], 2.5, .94);
+  panel(1.8, 13, [-14, -1, -15], 4.7, .98);
   panel(3, 3, [9, 10, 10], 5.5);
   const fl = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({color: new T.Color(0.32, 0.3, 0.27)}));
   fl.rotation.x = -Math.PI / 2; fl.position.y = -11.9; sc.add(fl);
@@ -284,13 +284,13 @@ function setup(canvas, small) {
   scene.environment = studio(ren);
   const cam = new T.PerspectiveCamera(28, 1, 4, 900);
   /* physical light units: directional and hemisphere intensities are the old values times pi */
-  const key = new T.DirectionalLight(0xfff6ee, 2.94); key.position.set(-58, 105, -75);
+  const key = new T.DirectionalLight(0xfffaf6, 3.44); key.position.set(-98, 78, -84);
   key.castShadow = !small; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, {left: -62, right: 62, top: 62, bottom: -62, near: 20, far: 300});
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.12; key.shadow.radius = 7; key.shadow.intensity = 0.85;
-  const fill = new T.DirectionalLight(0xe2edff, 1.17); fill.position.set(85, 24, -81);
+  const fill = new T.DirectionalLight(0xe2edff, 1.04); fill.position.set(85, 24, -81);
   const rim = new T.DirectionalLight(0xf5faff, 2.05); rim.position.set(28, 51, 90);
-  const bounce=new T.DirectionalLight(0xfff1df,.74);bounce.position.set(-12,-67,-49);
+  const bounce=new T.DirectionalLight(0xf2f4ff,.81);bounce.position.set(-12,-67,-49);
   scene.add(key, fill, rim, bounce, new T.HemisphereLight(0xffffff, 0x948d85, 0.29));
   return {ren, scene, cam, key};
 }

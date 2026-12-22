@@ -11,6 +11,19 @@ const T=THREE;
 function words(a){return new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length)}
 
 function fixtures(){
+  // Closing a turned part needs one triangle per sector at each pole.
+  // The centre of each cap must be present and the triangles nondegenerate.
+  const cap=FBK.lathe([[0,-2],[1,-2],[1,2],[0,2]],24);
+  const pos=cap.attributes.position,tri=new T.Triangle();
+  const sectors=Math.max(8,Math.round(24*FBK_DETAIL));
+  assert.equal(pos.count,4*sectors*3);
+  let poles=0;
+  for(let i=0;i<pos.count;i+=3){
+    tri.setFromAttributeAndIndices(pos,i,i+1,i+2);
+    assert.ok(tri.getArea()>0);
+    for(const p of [tri.a,tri.b,tri.c])if(!p.x&&!p.z)poles++;
+  }
+  assert.equal(poles,2*sectors);
   const ENG=new T.Group();
   const make=(n=90)=>{
     const g=new T.BufferGeometry();

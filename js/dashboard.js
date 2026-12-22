@@ -1256,16 +1256,8 @@ function loop(now,waking){
   }
   if(!S.burn){
     currentSpark=0;sparkAt.fill(-Infinity);sparkUntil.fill(0);
-  }else if(!paused){
-    if(slow){
-      // Slow motion is an inspection of the current cycle at 1/40 speed. Its
-      // angles follow the live ignition map, while audio follows actual time.
-      for(const c of CY){
-        const age=cycleAngle(ang[c.n]+S.adv);
-        sparkAt[c.n]=visual-age;
-        if(age<visual-previous||age<3)currentSpark=c.n;
-      }
-    }
+  }else if(!paused&&slow){
+    currentSpark=FBCycle.inspectionSpark(visual,S.adv,sparkAt);
   }
   for(const c of CY){
     const m=A.tips[c.n],age=visual-sparkAt[c.n];

@@ -4,7 +4,10 @@
    No image files or online resources are required to repeat this check. */
 'use strict';
 const path=require('node:path');
-const root=require.main===module&&process.argv[2]?path.resolve(process.argv[2]):path.join(__dirname,'..');
+const args=require.main===module?process.argv.slice(2):[];
+const folder=args.find(a=>a!=='--mobile');
+const root=folder?path.resolve(folder):path.join(__dirname,'..');
+if(args.includes('--mobile'))global.FBK_DETAIL=.55;
 global.window=global;
 require(root+'/vendor/three-r186.min.js');
 for(const f of ['kit','look','sim','heads','exhaust','model'])require(root+'/js/'+f+'.js');
@@ -112,6 +115,8 @@ function register(ref,points){
 module.exports={refs,coordinates,register,project};
 if(require.main===module)(async()=>{
   const m=await FBModel.build();m.ENG.updateMatrixWorld(true);
+  if(args.includes('--mobile')&&FBK.detail!==.55)throw Error('Missing mobile detail profile');
+  console.log('Model detail',FBK.detail);
   const pins=coordinates(m);
   let total=0,pass=0;
   const errors=[];
@@ -135,5 +140,5 @@ if(require.main===module)(async()=>{
   errors.sort((a,b)=>a-b);
   console.log('Median distance / reference width:',errors[Math.floor(total/2)].toFixed(2)+'%');
   console.log('Within 3% of reference width:',pass,'/',total,(100*pass/total).toFixed(1)+'%');
-  if(!process.argv[2]&&pass/total<.90)throw new Error('Fewer than 90% of checked projections within 3% of photo width');
+  if(!folder&&(total!==37||pass!==total))throw new Error('Expected all 37 checked projections within 3% of photo width');
 })().catch(err=>{console.error(err);process.exitCode=1});

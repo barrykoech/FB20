@@ -5,7 +5,7 @@ Played around to understand why my engine failed.
 
 ## Flat-4 Teardown Simulator · Phase 5.5
 
-This simulator models a naturally aspirated 2012 Subaru Impreza 2.0i. The Rev 11 engine, live pressure trace, gauges and stereo sound share the crankshaft clock. Drive mode couples the engine to a five-speed manual and both axles. The engine, intake, exhaust, transmission and road sounds are synthesized in real time. No audio samples or network connection are required.
+This simulator models a naturally aspirated 2012 Subaru Impreza 2.0i. The Rev 12 engine, live pressure trace, gauges and stereo sound share the crankshaft clock. Drive mode couples the engine to a five-speed manual and both axles. The engine, intake, exhaust, transmission and road sounds are synthesized in real time. No audio samples or network connection are required.
 
 ## Start here
 
@@ -122,6 +122,20 @@ The builder releases its temporary geometry batches. Identical positions and nor
 | Desktop assembled triangles at 12 CSS px per unit | 1,717,480 | 1,212,840 |
 | Mobile assembled triangles at 6 CSS px per unit | 1,014,598 | 734,290 |
 
+### Rev 12 mobile comparison
+
+Chrome on an Apple M4 Pro emulated a 390 × 844 touch screen at DPR 2. Both builds used the same mobile mesh detail, fixed 1.5 render scale and running engine with the 4,200 rpm preset. Two runs per build in opposite order sampled 96 frame intervals per view after warm-up.
+
+| Measurement | Rev 11 | Rev 12 |
+| --- | ---: | ---: |
+| Orbit / close-up mean FPS | 60.01 / 60.03 | 60.02 / 60.01 |
+| Orbit / close-up peak triangles | 734,296 / 1,012,018 | 729,523 / 1,005,563 |
+| Orbit / close-up peak draw calls | 374 / 449 | 374 / 448 |
+| Mobile geometry buffers | 22.81 MB | 22.63 MB |
+| Estimated initial transfer | 595,337 bytes | 596,252 bytes |
+
+Average 95th-percentile frame intervals changed by −0.05 ms during orbit and +0.05 ms in close-up. These are short emulation runs on a desktop GPU. They cannot establish sustained frame rates or thermal behaviour on a phone.
+
 The memory figures cover unique base geometry attributes and indices. Total memory also includes the browser, temporary build data, alternate detail levels, textures, render targets and instances. Triangle counts are for one engine pass. Additional lighting passes, the floor and transparent surfaces affect actual GPU work. The automated tests compare re-expanded triangles, animation, selection, contact shading and restoration in inspection views. Device speed, screen size and thermal throttling affect frame rates.
 
 The crank integrator still runs at 1,200 Hz and the stereo synthesizer still uses the audio device’s sample rate. Graphics settings only affect presentation. The tests compare every cycle event and audio sample between Auto and Eco for the same throttle sequence at 60, 90 and 120 Hz display cadences.
@@ -142,22 +156,22 @@ The optional **FB20-Phase-5.5-starts.wav** compares four simulated starts at 10 
 | Engine bay | 0:00 | 0:08 |
 | Tailpipe | 0:16 | 0:24 |
 
-## Compare the Rev 11 geometry with the three photos
+## Compare the Rev 12 geometry with the three photos
 
-Open the earlier **FB20-Rev-11-comparison.html** or rebuild the optional comparison below. Slide between a supplied photo and the current engine. Choose a feature to see the photo point, the projected model point and a dashed circle showing the tolerance. **Three-quarter** removes the detachable radiator hoses to match that photo. The figures here describe visual placement only.
+Open **FB20-Phase-5.5-comparison.html** locally or rebuild the optional comparison below. Slide between a supplied photo and the current engine. Choose a feature to see the photo point, the projected model point and a dashed circle showing the tolerance. **Three-quarter** removes the detachable radiator hoses to match that photo.
 
-| Photo | Distance allowed | Rev 10 | Rev 11 |
-| --- | ---: | ---: | ---: |
-| Top | 25.50 px | 8 of 12 | 11 of 12 |
-| Front | 25.20 px | 7 of 13 | 13 of 13 |
-| Three-quarter | 22.95 px | 4 of 12 | 11 of 12 |
-| Combined | 3% of visible width | 19 of 37 (51.4%) | 35 of 37 (94.6%) |
+| Photo | Distance allowed | Rev 10 | Rev 11 | Rev 12 |
+| --- | ---: | ---: | ---: | ---: |
+| Top | 25.50 px | 8 of 12 | 11 of 12 | 12 of 12 |
+| Front | 25.20 px | 7 of 13 | 13 of 13 | 13 of 13 |
+| Three-quarter | 22.95 px | 4 of 12 | 11 of 12 | 12 of 12 |
+| Combined | 3% of visible width | 19 of 37 | 35 of 37 | 37 of 37 |
 
-The first geometry pass reached 34 of 37. Repositioning the dipstick guide and grip brought the three-quarter view into tolerance for that feature. The median distance for all checks fell from 2.77% of engine width in Rev 10 to 1.67% in Rev 11. Two positions still exceed the tolerance. The top view places the upper hose end 6.90% away from the reference. The hose clears the rotating drive. The left exhaust cam cap in the three-quarter view differs by 3.89% and stays concentric with its camshaft.
+Both desktop and mobile meshes now pass all 37 placement checks. Median offset fell from 1.67% of visible engine width in Rev 11 to 1.26% in Rev 12. Rerouting the upper radiator hose reduced its top-view offset from 6.90% to 2.78%. Moving the exhaust cam and its concentric cap together reduced the left cap’s three-quarter offset from 3.89% to 0.54%.
 
 **What the percentage measures.** Six manually selected points per photograph register one perspective camera to that view. The test compares another 12 or 13 points with projected mesh centres, shaft locations and design coordinates. Some components appear in multiple views. Each observation counts once. A missing part counts as a miss. The width estimates are 850, 840 and 765 pixels respectively. A check passes when the straight-line offset in pixels is at most 3% of that width.
 
-The 90% target and the 3% tolerance are working criteria for this revision. We used these same photos to adjust the geometry. The comparison measures placement on these images only. It cannot establish an overall realism percentage or validate the engine variant, surface finish, hidden geometry, motion or sound. The photos show differences in plumbing and installed accessories.
+The 3% tolerance is unchanged. We used these same photos to adjust the geometry. The comparison measures placement on these images only. It cannot establish an overall realism percentage or validate the engine variant, surface finish, hidden geometry, motion or sound. The photos show differences in plumbing and installed accessories.
 
 ## Inspect the exterior and exhaust
 
@@ -169,7 +183,9 @@ The 90% target and the 3% tolerance are working criteria for this revision. We u
 
 The front drive uses a six-rib belt with a modeled 1,769 mm pitch path. The alternator rotates at approximately 2.42 times crank speed. Tension is fixed and the air conditioning clutch stays open. The exterior uses geometry-based contact shading, which fades away as the engine comes apart.
 
-Rev 11 adds reinforcement around the accessory mounts and oil pump, a pressure switch beneath the filter, corrugated conduit with separate clips, angled solenoid sockets and intake reinforcement. The lower sump uses a dark pressed-steel finish below the cast upper pan. This finish is a modelling choice informed by [the Impreza oil pan assembly](https://www.subarupartsdeal.com/parts-list/2012-subaru-impreza-sedan/engine_main/oil_pan.html) and [examples of steel replacement pans](https://www.sparepartstore24.co.uk/subaru-spares/impreza-hatchback-gp/112816/10589/oil-pan).
+Rev 12 uses a 27° included valve angle. The model uses the 104 mm intake-to-exhaust spacing reported in [Car Watch’s coverage of Subaru’s FB engine presentation](https://car.watch.impress.co.jp/docs/news/396895.html) to position the cam axes. The carrier position, chamber roof and accessory routing are estimates. The revised cam bridges, covers, rockers and timing chains follow the new shaft positions. Adjusted surface roughness, reflections and contact shading distinguish cast aluminium, moulded plastic, painted metal and rubber.
+
+Rev 11 added reinforcement around the accessory mounts and oil pump, a pressure switch beneath the filter, corrugated conduit with separate clips, angled solenoid sockets and intake reinforcement. The lower sump uses a dark pressed-steel finish below the cast upper pan. This finish is a modelling choice informed by [the Impreza oil pan assembly](https://www.subarupartsdeal.com/parts-list/2012-subaru-impreza-sedan/engine_main/oil_pan.html) and [examples of steel replacement pans](https://www.sparepartstore24.co.uk/subaru-spares/impreza-hatchback-gp/112816/10589/oil-pan).
 
 With the engine warm and added loads off, choose **Full pull** in **Dyno** at 4,200 rpm to see the assembled engine lean about 0.68° under 197 N·m and settle on release. A damped spring model uses the reaction torque about the crank. Estimated roll inertia is 5.4 kg·m², stiffness is 16,500 N·m/rad and damping is 240 N·m·s/rad. This visual response leaves crankshaft speed and audio events unchanged. The mount movement is gentler in the live exploded view and stops during Service, slow motion, isolation, X-ray and cutaway inspection or when reduced motion is requested.
 
@@ -265,7 +281,7 @@ For the WebGL drag regression, serve the project over local HTTP and open [tests
 
 For the optional live controls test, build with `node build.cjs --pages` and run `node tests/live.cjs` in an environment with Playwright and Chromium. Set `CHROME_PATH` to use an installed Chrome binary. The test uses the local build at four screen sizes. Its 20 checks per layout exercise the ignition, touch and mouse throttle, engine and valve motion, firing order, audio signal, slow motion, locator effects, mode changes and shutdown. The percentage records functional checks passed. The separate photo comparison above measures feature positions.
 
-Run `node tests/photos.cjs` for pixel offsets by feature. Supply the path to a previous unpacked FB20 folder as an argument to repeat the check against that build. The current build fails the check if coverage falls below 90%. The Node tests use numeric photo coordinates and require no image files.
+Run `node tests/photos.cjs` and `node tests/photos.cjs --mobile` for pixel offsets by feature at both detail levels. Supply the path to a previous unpacked FB20 folder as an argument to repeat the check against that build. Both profiles must pass all 37 checks. The Node tests use numeric photo coordinates and require no image files.
 
 The optional comparison build embeds the three original PNGs in **FB20-Phase-5.5-comparison.html**. The simulator and source archive omit the photos. To rebuild the comparison with the original images, supply them in the original order and dimensions (1000 × 1000, 1000 × 1000 and 1000 × 667).
 
@@ -275,12 +291,14 @@ node compare.cjs top.png front.png oblique.png
 
 ## Geometry checks
 
-The tests exercise the desktop and reduced-detail meshes. The figures below describe Rev 11 in model coordinates. One scene unit represents 10 mm. Valve clearances are axial measurements along the bore.
+The tests exercise the desktop and reduced-detail meshes. The figures below describe Rev 12 in model coordinates. One scene unit represents 10 mm. Valve clearances are axial measurements along the bore.
 
 | Check | Result |
 | --- | --- |
 | 720° sweep at neutral and maximum modeled cam phasing | All 16 rollers tracked the cam surface within 0.003 mm |
-| Closest intake and exhaust valve to the raised crown | 1.69 mm intake and 4.73 mm exhaust |
+| Closest intake and exhaust valve to the raised crown | 1.33 mm intake and 4.49 mm exhaust |
+| All 16 rotating cam lobes | At least 1.32 mm to the checked head and cover surfaces |
+| Upper radiator hose | Estimated minimum gaps of 2.15 mm to the belt drive and 9.32 mm to the compressor |
 | Closest plug to the crown at top dead centre | 2.65 mm at desktop detail |
 | Crank and rod sweep in the split case | At least 1.87 mm clearance to the case rails |
 | Volume per cylinder | 498.76 cc swept and approximately 52.51 cc clearance, giving 10.50:1 |

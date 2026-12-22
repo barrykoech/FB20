@@ -18,6 +18,20 @@ function glow(s,ageDegrees){
   if(!s.burn||ageDegrees<0||ageDegrees>100)return 0;
   return Math.min(1,(fraction(ageDegrees+2,s.load,s.thermal?.cold)-fraction(ageDegrees-2,s.load,s.thermal?.cold))*7);
 }
+// The inspection crank turns at 1/40 speed while the ignition map still
+// changes in real time. Find the latest firing angle, even on a long frame.
+// Once a plug fires, a timing adjustment cannot undo or repeat that spark.
+function inspectionSpark(angle,advance,sparkAt){
+  let latest=-Infinity,current=0;
+  for(const {n,fire} of FBSim.CY){
+    const phase=fire-advance;
+    const candidate=phase+720*Math.floor((angle-phase)/720);
+    // The timing map spans less than half a 720° cycle.
+    if(candidate-sparkAt[n]>360)sparkAt[n]=candidate;
+    if(sparkAt[n]>latest){latest=sparkAt[n];current=n}
+  }
+  return current;
+}
 function create(){
   const base=new Float64Array(721),heat=new Float64Array(721),p=new Float32Array(721);
   function compute(s){
@@ -72,5 +86,5 @@ function create(){
   }
   return {compute,p,acousticPulse};
 }
-window.FBCycle={create,glow};
+window.FBCycle={create,glow,inspectionSpark};
 })();

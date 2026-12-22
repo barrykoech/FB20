@@ -5,6 +5,18 @@ const sim=require('../js/sim.js');
 require('../js/cycle.js');
 const s=sim.create(), curve=FBCycle.create();
 const near=(x,y,tol=1e-5)=>assert(Math.abs(x-y)<tol,x+' vs '+y);
+// A load change moves the timing across the current crank angle. The
+// indicator and combustion sprite must agree even if the next draw is late.
+const sparks=Array(5).fill(-Infinity);
+const fire=(angle,advance)=>FBCycle.inspectionSpark(angle,advance,sparks);
+assert.equal(fire(340,12),3);
+assert.equal(fire(345,25),2);
+assert.equal(sparks[2],335);
+assert.equal(fire(346,5),2);
+assert.equal(fire(364,10),2);
+assert.equal(sparks[2],335);
+assert.equal([540,720,900,1080,1260].map(v=>fire(v,10)).join(''),'41324');
+assert.equal(sparks[2],1070);
 assert(curve.compute(s).stopped);
 s.idle();
 s.selectMode('dyno');

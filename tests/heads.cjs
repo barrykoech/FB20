@@ -7,9 +7,10 @@ require('../vendor/three-r186.min.js');
 const T = THREE;
 global.FBK_DETAIL = Number(process.argv[2] || 1);
 for (const name of ['kit','heads']) require('../js/'+name+'.js');
-const DECK=20.85, BL=28.8, VA=Math.PI/15, VHX=22.15, VY=1.85, VZ=1.6;
+const DECK=20.85, BL=28.8, {VA,VHX,VY,VZ,HX,CAMY}=FBHeads.layout;
 const cos=Math.cos(VA), sin=Math.sin(VA);
-const HX=VHX+10.2*cos, CAMY=VY+10.2*sin;
+assert.ok(Math.abs(2*VA*180/Math.PI-27)<1e-8);
+assert.equal(20*CAMY,104);
 const A={}, seen=new Set();
 let branches=0, coolant=0, guides=0;
 for (const b of [1,-1]) {

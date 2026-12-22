@@ -342,7 +342,31 @@ function checkLiveExplode(M){
   console.log('parts:',M.parts.length,'pieces:',count,'pitch (mm):', M.chainPitchMm,'speed (4200 rpm):',M.chainSpeed(4200),P.chains.spec);
   assert.equal(new Set(M.parts.map(p=>p.id)).size,M.parts.length);
   for (const p of M.parts) assert.ok(p.meshes.length>0,p.name+' has no geometry');
-  near(M.chainSpeed(4200),7.6078447208232);
+  // A complete crank turn advances 17 pitches. Each loop must close on a
+  // whole number of inner/outer pairs at the revised cam spacing.
+  near(M.chainSpeed(4200),M.chainPitchMm*17*4200/60000);
+  for(const chain of A.chains){
+    assert.equal(chain.n%2,0);
+    near(chain.len*10,chain.n*M.chainPitchMm);
+    assert.equal(chain.m[0].count+chain.m[1].count,chain.n);
+  }
+  // Check the shared roller sampling through a loop seam and in reverse.
+  for(const angle of [-.17,0,.35,4*Math.PI,127]){
+    M.update(angle,{});
+    for(const {m,pts,n,z} of A.chains){
+      const roller=i=>{
+        const phase=(i-.5+angle*17/(2*Math.PI))/n;
+        const u=(phase-Math.floor(phase))*pts.length,j=Math.floor(u);
+        const p=pts[j],q=pts[(j+1)%pts.length];
+        return new T.Vector3(p[0],p[1],z).lerp(new T.Vector3(q[0],q[1],z),u-j);
+      };
+      for(let i=0;i<n;i++){
+        const link=matrix(m[i&1],i>>1),p=roller(i),q=roller(i+1);
+        near(new T.Vector3().setFromMatrixPosition(link).distanceTo(p.clone().lerp(q,.5)),0);
+        near(new T.Vector3().setFromMatrixColumn(link,0).distanceTo(q.sub(p).normalize()),0);
+      }
+    }
+  }
   for (const c of CY) {
     const a=M.update(c.fire*D, {});
     near(a[c.n],0); near(Math.abs(position(A.pistons[c.b][0], c.n>2?1:0).x),17.55);
