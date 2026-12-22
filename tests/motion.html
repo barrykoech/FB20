@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FB20 · Mobile frame test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111317;color:#f2f3f4;font:15px/1.45 system-ui,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+aside{position:fixed;top:0;left:0;right:0;padding:10px 14px;background:#101318f5;border-bottom:2px solid #fa592c;pointer-events:none}
+b{color:#ff794e}#status{margin:2px 0}#results{margin:auto;max-width:520px;background:#15171b;padding:18px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 2px;border-bottom:1px solid #41434a}th:first-child,td:first-child{text-align:left}
+p{color:#c3c5cb}a{color:#ff906a}button{padding:12px;background:#ff612d;border:0;color:black;font:inherit;margin-right:20px}
+</style>
+<iframe id="sim" title="Live FB20 simulator" allow="autoplay"></iframe>
+<aside><b>FB20 / MOBILE FRAME TEST</b><div id="status">Loading the live engine…</div></aside>
+<main id="results" hidden>
+<b>FB20 / MOBILE FRAME TEST</b>
+<p id="build"></p>
+<table><thead><tr><th>Action</th><th>FPS</th><th>p95 ms</th><th>Max ms</th><th>&gt;50 ms</th></tr></thead><tbody></tbody></table>
+<p id="summary"></p>
+<p>Intervals between 3D draw submissions. The p95 value covers 95% of intervals. The last column counts stalls over 50 ms. Scripted gestures run locally, including a two-pointer pinch. No results are uploaded.</p>
+<button onclick="location.reload()">Run again</button><a href="./">Back to simulator</a>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),frame=$('sim'),statusLine=$('status');
+const report=text=>statusLine.textContent=text;
+const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const fail=message=>{frame.remove();report(message+' · Reload to retry.')};
+const run=async()=>{
+  const w=frame.contentWindow,by=id=>w.document.getElementById(id);
+  const deadline=performance.now()+90000;
+  while(!w.__fb?.framesDrawn){if(performance.now()>deadline)throw Error('Engine unavailable');await tick()}
+  const f=w.__fb,s=f.S,stage=by('gl'),slider=by('tear');
+  const script=Array.from(w.document.scripts).find(x=>x.src.includes('/fb20.'))?.src.split('.').at(-2)?.slice(0,8);
+  // Lock the default phone profile for a fair comparison without writing preferences.
+  if(f.perf.mode==='auto'&&f.perf.level===2)f.perf.select('quality');
+  const scale=f.ren.getPixelRatio(),level=f.perf.level,initial=f.framesDrawn;
+  report('Hold Start engine until it runs. Then release and leave the controls untouched for 16 seconds.');
+  while(s.st!=='run')await tick();
+  frame.style.pointerEvents='none';
+  report('Warming up…');
+  const stamps=[],draw=f.post.render;
+  let rpm=0,peak=0;
+  f.post.render=function(...args){
+    stamps.push(performance.now());
+    rpm=Math.max(rpm,s.rpm);
+    return draw.apply(this,args);
+  };
+  const key=(id,down)=>by(id).dispatchEvent(new w.KeyboardEvent(down?'keydown':'keyup',{key:'Enter',bubbles:true,cancelable:true}));
+  const pointer=(node,type,id,x,y)=>node.dispatchEvent(new w.PointerEvent('pointer'+type,{pointerId:id,pointerType:'touch',clientX:x,clientY:y,bubbles:true,cancelable:true}));
+  // Scripted pointers have no native capture token. Only the test canvas
+  // receives them, so route their full lifetime directly to that element.
+  stage.setPointerCapture=()=>{};
+  const path=async(ms,act)=>{
+    const begin=performance.now();
+    do{
+      await tick();
+      if(document.hidden||s.st!=='run')throw Error('Test interrupted');
+      const t=Math.min(1,(performance.now()-begin)/ms);
+      act(t);
+      if(t===1)return;
+    }while(true);
+  };
+  await path(1200,()=>{});
+  async function measure(name,ms,act){
+    report(name+'…');
+    stamps.length=0;rpm=0;
+    await path(ms,act);
+    await tick();
+    if(stamps.length<3)throw Error('Too few frames');
+    if(f.ren.getPixelRatio()!==scale||f.perf.level!==level)throw Error('Graphics profile changed');
+    const dt=stamps.slice(1).map((x,i)=>x-stamps[i]).sort((a,b)=>a-b);
+    const fps=1000*dt.length/(stamps.at(-1)-stamps[0]);
+    const row=document.querySelector('tbody').insertRow();
+    for(const v of [name,fps.toFixed(1),dt[Math.ceil(dt.length*.95)-1].toFixed(1),dt.at(-1).toFixed(1),dt.filter(d=>d>50).length])row.insertCell().textContent=v;
+    peak=Math.max(peak,rpm);
+  }
+  async function rev(id,label){
+    key(id,true);
+    await measure(label,1850,t=>{if(t>.68&&s.thr===1)key(id,false)});
+    key(id,false);
+    if(rpm<3500)throw Error('Throttle did not respond');
+  }
+  await rev('pedal','Rev');
+  const b=stage.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+  const cam=f.cam.quaternion.clone();
+  let rotation=0;
+  pointer(stage,'down',51,x-90,y);
+  await measure('Rotate',2350,t=>{
+    pointer(stage,'move',51,x-90*Math.cos(2*Math.PI*t),y+55*Math.sin(2*Math.PI*t));
+    rotation=Math.max(rotation,cam.angleTo(f.cam.quaternion));
+  });
+  pointer(stage,'up',51,x-90,y);
+  if(rotation<.1)throw Error('Orbit did not respond');
+  const pair=(type,d)=>{pointer(stage,type,51,x-d,y);pointer(stage,type,52,x+d,y)};
+  pair('down',43);
+  let near=Infinity,far=0;
+  await measure('Pinch',2350,t=>{
+    pair('move',43+61*Math.sin(t*Math.PI)**2);
+    const d=f.cam.position.length();near=Math.min(near,d);far=Math.max(far,d);
+  });
+  pair('up',43);
+  if(near>.7*far)throw Error('Zoom did not respond');
+  const scrub=async back=>{
+    pointer(slider,'down',54,0,0);
+    await measure(back?'Assemble':'Explode',2500,t=>{
+      slider.value=8*(back?1-t:t);
+      slider.dispatchEvent(new w.Event('input',{bubbles:true}));
+      if(Math.abs(f.e-slider.value)>.011)throw Error('Slider lost position');
+    });
+    pointer(slider,'up',54,0,0);
+  };
+  await scrub(false);await rev('liveRev','Open rev');await scrub(true);
+  key('start',true);key('start',false);
+  $('build').textContent='Build '+script+' · '+innerWidth+' × '+innerHeight+' · '+f.perf.mode+' · '+scale.toFixed(2)+'× · detail '+w.FBK.detail;
+  $('summary').textContent=(f.framesDrawn-initial)+' frames including warm-up · '+Math.round(peak).toLocaleString()+' peak rpm';
+  frame.remove();document.querySelector('aside').remove();$('results').hidden=false;
+};
+frame.onload=()=>run().catch(e=>fail(e.message));
+frame.src='./index.html?motion='+Date.now();
+</script>
+</html>

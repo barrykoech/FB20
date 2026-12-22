@@ -64,6 +64,8 @@ function pages(){
     '<link rel="license" href="LICENSES.txt">'
   ].join('\n'));
   files.set('index.html',Buffer.from(html));
+  // Separate, opt-in device test. The simulator never fetches the harness.
+  files.set('motion.html',Buffer.from(read('tests/motion.html')));
   files.set('LICENSES.txt',Buffer.from(read('vendor/LICENSES.txt')));
   return files;
 }

@@ -14,7 +14,9 @@ for(const link of links){
   assert.ok(url.href.startsWith(base.href),link+' escapes the project URL');
   assert.ok(files.has(url.pathname.slice(base.pathname.length)),link+' missing');
 }
-assert.deepEqual(new Set(links.concat('index.html')),new Set(files.keys()));
+assert.deepEqual(new Set(links.concat('index.html','motion.html')),new Set(files.keys()));
+assert.deepEqual(files.get('motion.html'),fs.readFileSync(path.join(root,'tests/motion.html')));
+assert.ok(!html.includes('motion.html'),'the simulator must not load the device test');
 assert.deepEqual(files.get('LICENSES.txt'),fs.readFileSync(path.join(root,'vendor/LICENSES.txt')));
 const [car]=links.filter(src=>/^assets\/impreza\.[a-f0-9]{16}\.webp$/.test(src));
 assert.ok(car,'missing vehicle locator image');
@@ -53,7 +55,7 @@ for(const [name,data] of files){
   }
   if(name.endsWith('.woff2'))assert.equal(data.toString('ascii',0,4),'wOF2');
   // Count the compressed fonts and image in full, and gzip only JS/HTML.
-  if(name!=='LICENSES.txt')transfer+=/\.(woff2|webp)$/.test(name)?data.length:gzipSync(data).length;
+  if(name!=='LICENSES.txt'&&name!=='motion.html')transfer+=/\.(woff2|webp)$/.test(name)?data.length:gzipSync(data).length;
 }
 assert.ok(transfer<600_000,'exceeded the 600 KB web payload budget');
 
