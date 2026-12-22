@@ -508,6 +508,9 @@ function bakeContacts(model){
 function phys(o, nz, flags) {
   flags = flags || {};
   o.side = T.DoubleSide;
+  // Solid parts still write depth and render in the opaque queue. Explicit
+  // NoBlending keeps the same alpha-capable shader when a layer fades.
+  o.blending = T.NoBlending;
   const m = new T.MeshPhysicalMaterial(o);
   if (m.emissive) m.emissive.setRGB(0, 0, 0);
   m.userData.nz = nz || [3, 0.06, 0.14, 0.06];
@@ -763,7 +766,13 @@ function post(ren, scene, cam, want) {
       if(next!==pixelRatio){pixelRatio=next;comp.setPixelRatio(next)}
       comp.setSize(w,h);
     };
-    o.render = () => { if (o.on) comp.render(); else ren.render(scene, cam); };
+    o.render = (preview=false) => {
+      if (!o.on) return ren.render(scene, cam);
+      // Skip the normal/depth and occlusion passes while scrubbing. Reuse
+      // the same render target and lighting programs on the final frame.
+      ao.enabled = !preview;
+      comp.render();
+    };
     // Release render-target storage while using the direct path. All passes
     // remain available when the automatic policy restores higher quality.
     o.off = () => { if(o.on){o.on=false;comp.setSize(2,2)} };
@@ -7223,21 +7232,39 @@ function layout(){
     if(!section.includes(p)||(!hoses&&p.id==='radiator')||(!shield&&p.id==='heatShields'))o=0;
     if(xray&&!section.active&&p.casing)o*=p.id===sel?.42:.13;
     if(airOn&&!catalystView&&S.rpm>30&&!service&&p.veil&&e<.05)o*=.5;
-    if(Math.abs(o-(p.op??-1))<.003)continue;
-    const tr=o<.995;
-    for(const n in p.mats){const m=p.mats[n];if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}m.opacity=o;m.depthWrite=o>.55}
+    const tr=o<.995,single=tr&&!xray&&e>p.layer;
+    if(o===p.op&&single===p.single)continue;
+    for(const n in p.mats){
+      const m=p.mats[n];
+      // Both faces can fade together. Avoid two draws and two new shader
+      // variants per material while keeping the separate X-ray passes.
+      m.forceSinglePass=single;
+      m.transparent=tr;m.blending=tr?T.NormalBlending:T.NoBlending;
+      m.opacity=o;m.depthWrite=o>.55;
+    }
     p.g.visible=o>.01;
     if(((p.op??1)>.5)!==(o>.5))for(const m of p.meshes)m.castShadow=o>.5;
-    p.op=o;
+    p.op=o;p.single=single;
   }
 }
-const vis=p=>p.op>.04;
 function fitBox(){
   if(section.active){section.fit(fitT,W,H);return}
   const b=new T.Box3(),tb=new T.Box3(),off=new T.Vector3();
-  for(const p of parts){if(!vis(p))continue;
-    for(const k in p.box){off.copy(p.g.position);off.x+=p.h[k].position.x;tb.copy(p.box[k]).translate(off);b.union(tb)}}
+  const fade=keep?0:ease(clamp((e-Math.floor(e))/.6,0,1));
+  const retained=fade>0&&fade<1&&e>1?new T.Box3():null;
+  for(const p of parts){if(!p.g.visible)continue;
+    for(const k in p.box){
+      off.copy(p.g.position);off.x+=p.h[k].position.x;
+      tb.copy(p.box[k]).translate(off);b.union(tb);
+      if(retained&&p.layer>e)retained.union(tb);
+    }
+  }
   if(b.isEmpty())return;
+  // Give the outgoing layer progressively less influence on framing.
+  // Travelling backwards along the range produces the same camera path.
+  if(retained&&!retained.isEmpty()){
+    b.min.lerp(retained.min,fade);b.max.lerp(retained.max,fade);
+  }
   b.getCenter(fitT.c);fitT.r=Math.max(10,b.getSize(off).length()/2);fitT.y=Math.min(-17.8,b.min.y-.8);
   // Reserve room for the controls while keeping shallow assemblies large in frame.
   if(catalystView){
@@ -7246,7 +7273,8 @@ function fitBox(){
     return;
   }
   if(iso==='exh'&&!xray){fitExhaust();return}
-  if(!showLab&&e<.01&&!iso){
+  if(!showLab&&e<.6&&!iso){
+    const center=off.copy(fitT.c),radius=fitT.r;
     const ar=W/H,u=Math.abs(Math.sin(cv.y)),v=Math.abs(Math.sin(cv.p));
     const width=46-5*u,height=35+7*v+4*u*v;
     fitT.r=Math.max(width/ar,height*(expanded?1.03:1.12))*Math.min(ar,1)/.9;
@@ -7258,6 +7286,8 @@ function fitBox(){
       fitT.r*=1+.105*short;
       fitT.c.y-=3.2*short;
     }
+    const weight=ease(e/.6);
+    fitT.c.lerp(center,weight);fitT.r+=(radius-fitT.r)*weight;
   }
 }
 
@@ -7306,6 +7336,7 @@ function changeMode(mode){
   service=enter;
   driveClutchKey=driveBrakeKey=false;
   document.body.dataset.mode=mode;
+  if(!enter)stage.style.removeProperty('--tear-height');
   driver.mode(mode==='drive');
   rotateHand(false);
   if(enter){
@@ -7620,23 +7651,59 @@ const instruments=FBInstruments.create({
 });
 
 /* ---------- teardown, views, toggles ---------- */
-const tearEl=$('tear');
-function setTear(v,fromSlider){
+const tearEl=$('tear'),tearPercent=$('oTear').firstElementChild,tearCaption=$('oTear').lastElementChild;
+let scrubFrame=false,stepShown=-1,tearPointer=null;
+tearEl.addEventListener('pointerdown',ev=>{tearPointer=ev.pointerId});
+for(const name of ['pointerup','pointercancel','blur']){
+  addEventListener(name,ev=>{
+    if(ev.pointerId===tearPointer||ev.target===window)tearPointer=null;
+  },true);
+}
+function setTear(v,fromSlider=false){
   sceneChange();
-  if(v>.02&&section.active)cutaway(0);
-  if(v>.02&&iso==='exh')setIso(null);
-  eT=v<=.02?0:clamp(v,0,NL);
+  const target=clamp(v,0,NL);
+  // Entering Service inserts the hand crank and moves the controls on
+  // phones. Only measure at that boundary, never on each pointer move.
+  const switching=target ? !service||section.active : service&&returnMode;
+  const top=fromSlider&&switching?tearEl.getBoundingClientRect().top:null;
+  if(target&&section.active)cutaway(0);
+  if(target&&iso==='exh')setIso(null);
+  eT=target;
   if(eT&&!service){returnMode=S.mode;changeMode('service')}
   if(!eT&&service&&returnMode){const back=returnMode;returnMode=null;changeMode(back)}
-  if(!fromSlider||!eT)tearEl.value=eT.toFixed(2);if(reduce)e=eT;
-  const k=Math.ceil(eT-.02);
-  $('oTear').innerHTML=`<b>${Math.round(eT/NL*100)} %</b>`+(k?`Step ${k} / ${NL}`:'Assembled');
-  $('step').innerHTML=k?`<span>Step ${k} of ${NL}</span> · ${LAYERS[k-1]}`:'Assembled · <span>press Explode or Next</span>';
-  $('prev').disabled=eT<.02;$('next').disabled=eT>NL-.02;$('explode').setAttribute('aria-pressed',eT>.02);$('exT').textContent=eT>.02?'Assemble':'Explode';lastIn=performance.now();
+  if(!fromSlider)tearEl.value=eT.toFixed(2);
+  // Direct manipulation takes over even halfway through a button animation.
+  // The frame scheduler draws only the latest input in a burst.
+  scrubFrame=fromSlider;
+  if(fromSlider||reduce)e=eT;
+  const k=Math.ceil(eT),percent=Math.round(eT/NL*100)+' %';
+  if(tearPercent.textContent!==percent)tearPercent.textContent=percent;
+  if(k!==stepShown){
+    stepShown=k;
+    tearCaption.textContent=k?`Step ${k} / ${NL}`:'Assembled';
+    $('step').innerHTML=k?`<span>Step ${k} of ${NL}</span> · ${LAYERS[k-1]}`:'Assembled · <span>press Explode or Next</span>';
+    $('explode').setAttribute('aria-pressed',!!k);$('exT').textContent=k?'Assemble':'Explode';
+  }
+  $('prev').disabled=eT===0;$('next').disabled=eT===NL;
+  if(top!==null){
+    if(top>=0&&top<innerHeight){
+      // Preserve the drawing buffer on phones. Where the page cannot
+      // scroll up far enough, give the spare room to the model instead.
+      if(service&&!desktop.matches){
+        const gap=top-tearEl.getBoundingClientRect().top-window.scrollY;
+        const height=Math.max(H,stage.getBoundingClientRect().height+gap);
+        stage.style.setProperty('--tear-height',height+'px');
+      }
+      const dy=tearEl.getBoundingClientRect().top-top;
+      if(dy)window.scrollBy({top:dy,behavior:'instant'});
+    }
+    if(W!==stage.clientWidth||H!==stage.clientHeight)size();
+  }
+  lastIn=performance.now();
 }
 tearEl.addEventListener('input',()=>setTear(+tearEl.value,true));
-const nextStep=()=>setTear(Math.floor(eT+.02)+1),prevStep=()=>setTear(Math.ceil(eT-.02)-1);
-$('next').onclick=nextStep;$('prev').onclick=prevStep;$('explode').onclick=()=>setTear(eT>.02?0:NL);
+const nextStep=()=>setTear(Math.floor(eT)+1),prevStep=()=>setTear(Math.ceil(eT)-1);
+$('next').onclick=nextStep;$('prev').onclick=prevStep;$('explode').onclick=()=>setTear(eT?0:NL);
 $('keep').onchange=ev=>{keep=ev.target.checked};
 function view(i){invalidate();const v=V[i];ct.y=v.y;ct.p=v.p;ct.z=1;ct.pan.set(0,0,0);let d=ct.y-cv.y;d=((d+Math.PI)%TAU+TAU)%TAU-Math.PI;cv.y=ct.y-d;lastIn=performance.now()}
 $('inspectViews').onclick=$('views').onclick=ev=>{const b=ev.target.closest('button');if(b)view(+b.dataset.v)};
@@ -7788,7 +7855,7 @@ canvas.addEventListener('wheel',ev=>{ev.preventDefault();lastIn=performance.now(
 canvas.addEventListener('pointerleave',()=>{if(hov&&!ptr.size){hov=null;paint();canvas.classList.remove('hov')}});
 
 /* ---------- sizing and quality ---------- */
-let W=1,H=1;
+let W=1,H=1,screenDpr=devicePixelRatio;
 const carEl=$('car'),lamp=$('tailLamp');
 let locatorVisible=true,lastLocator=-Infinity;
 const frontWheel=$('wF'),rearWheel=$('wR');
@@ -7830,10 +7897,13 @@ function applyQuality(){
 function size(){
   if(W>480&&stage.clientWidth<=480){showLab=false;$('labs').checked=false}
   if(W!==stage.clientWidth)LB.forEach(l=>l.w=0);
+  const resized=W!==stage.clientWidth||H!==stage.clientHeight||screenDpr!==devicePixelRatio;
+  screenDpr=devicePixelRatio;
   W=Math.max(1,stage.clientWidth);H=Math.max(1,stage.clientHeight);
   cam.aspect=W/H;cam.updateProjectionMatrix();air.setScale(H*.9);leads.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const cr=carEl.getBoundingClientRect(),sr=stage.getBoundingClientRect();carRes=cr.height&&cr.top>sr.top&&cr.bottom<=sr.bottom+1?sr.bottom-cr.top+8:0;
-  applyQuality();sizeP();fitBox();
+  if(resized)applyQuality();else invalidate();
+  sizeP();fitBox();
 }
 desktop.addEventListener?.('change',invalidate);
 const ro=new ResizeObserver(size);ro.observe(stage);ro.observe(carEl);
@@ -8007,8 +8077,7 @@ for(const name of ['pointerdown','pointerup','pointercancel','lostpointercapture
 canvas.addEventListener('wheel',invalidate,{passive:true});
 // The stage observer handles actual layout changes. A viewport-height
 // change alone (mobile browser chrome) needn't reallocate every target.
-let screenDpr=devicePixelRatio;
-addEventListener('resize',()=>{if(screenDpr!==devicePixelRatio){screenDpr=devicePixelRatio;size()}});
+addEventListener('resize',()=>{if(screenDpr!==devicePixelRatio)size()});
 addEventListener('pageshow',sceneChange);
 canvas.addEventListener('webglcontextrestored',sceneChange);
 function loop(now,waking){
@@ -8018,6 +8087,7 @@ function loop(now,waking){
   if(waking||!onScreen){frameStart=now;frameCount=0}
   if(onScreen&&!waking&&perf.observe(raw))applyQuality();
   const changed=dirty;dirty=false;
+  const scrub=scrubFrame;scrubFrame=false;
   const previous=motionAngle();
   if(!paused){
     visualTime+=raw;
@@ -8035,7 +8105,10 @@ function loop(now,waking){
   if(changed||waking||now-lastGauges>=16||stShown==='crank'&&S.st!=='crank'){
     lastGauges=now;fastGauges(now);
   }
-  e+=(eT-e)*(reduce?1:1-Math.exp(-dt*3.2));if(Math.abs(eT-e)<.001)e=eT;
+  const moving=e!==eT;
+  if(moving){
+    e+=(eT-e)*(1-Math.exp(-dt*3.2));if(Math.abs(eT-e)<.001)e=eT;
+  }
   // Fix the engine in its rest frame for inspection. On the road it
   // responds to both crank reaction and longitudinal chassis acceleration.
   const fixed=reduce||section.active||iso||service||slow||xray||e>0;
@@ -8104,17 +8177,22 @@ function loop(now,waking){
   flame.step(visual,sparkAt,S,(section.active||xray)&&!service&&!iso,section.c);
   const hideCar=!desktop.matches&&(!showLab||expanded||section.active||iso||sel||service||e>.03||cv.z<.91||xray);
   if(carEl.hidden!==hideCar)carEl.hidden=hideCar;
-  if(changed||now-lastFit>150){lastFit=now;fitBox()}
-  const kf=1-Math.exp(-dt*3);fit.c.lerp(fitT.c,kf);fit.r+=(fitT.r-fit.r)*kf;fit.y+=(fitT.y-fit.y)*kf;
+  if(changed||moving||now-lastFit>150){lastFit=now;fitBox()}
+  const kf=scrub||reduce?1:1-Math.exp(-dt*3);
+  fit.c.lerp(fitT.c,kf);fit.r+=(fitT.r-fit.r)*kf;fit.y+=(fitT.y-fit.y)*kf;
   FL.group.position.y=fit.y;
   if(turn&&!section.active&&iso!=='exh'&&!reduce&&now-lastIn>3000&&!ptr.size){ct.y+=dt*.14;cv.y+=dt*.14}
   cv.y+=(ct.y-cv.y)*(1-Math.exp(-dt*8));cv.p+=(ct.p-cv.p)*(1-Math.exp(-dt*8));cv.z+=(ct.z-cv.z)*(1-Math.exp(-dt*10));
-  cv.t.lerp(v3.copy(fit.c).add(ct.pan),1-Math.exp(-dt*10));
+  cv.t.lerp(v3.copy(fit.c).add(ct.pan),scrub||reduce?1:1-Math.exp(-dt*10));
   const vf=cam.fov*D/2,hf=Math.atan(Math.tan(vf)*cam.aspect),dist=fit.r/Math.sin(Math.min(vf,hf))*.86*cv.z;camDist=dist;
   cam.position.set(cv.t.x+dist*Math.cos(cv.p)*Math.sin(cv.y),cv.t.y+dist*Math.sin(cv.p),cv.t.z+dist*Math.cos(cv.p)*Math.cos(cv.y));
   FL.group.visible=!section.active&&iso!=='exh'&&cam.position.y>FL.group.position.y+.3;
   cam.up.set(0,1,0);cam.lookAt(cv.t);cam.updateMatrixWorld();
-  const wouldRest=!(turn&&!reduce&&!section.active&&iso!=='exh')&&
+  // Sleep between pointer moves to avoid alternating shading on slow drags.
+  // Release wakes a full-quality draw. Keyboard input gets one automatically.
+  const dragging=tearPointer!==null;
+  const preview=(dragging||scrub)&&onScreen&&post.on&&perf.mode==='auto';
+  const wouldRest=(dragging||!preview)&&!(turn&&!reduce&&!section.active&&iso!=='exh')&&
     (paused||(service?!handPlay:S.st==='off'&&S.rpm===0&&quiet&&!roadChanged&&!S.rolling()&&Math.abs(S.thS-S.thr)<.0001&&Math.abs(S.roll)<1e-7&&Math.abs(S.pitch)<1e-7))&&
     e===eT&&Math.abs(cv.y-ct.y)<.0001&&Math.abs(cv.p-ct.p)<.0001&&Math.abs(cv.z-ct.z)<.0001&&
     Math.abs(fit.r-fitT.r)<.002&&fit.c.distanceToSquared(fitT.c)<.000004&&Math.abs(fit.y-fitT.y)<.002&&
@@ -8125,14 +8203,16 @@ function loop(now,waking){
     lastLocator=now;
   }
   if(onScreen&&perf.due(now,waking||changed||wouldRest)){
-    if(detail.update({inspect:!!(section.active||catalystView||iso||xray||airOn||sel||e>0||eT>0||service||force),
+    // Upload internal meshes with the initial draw. Otherwise the first
+    // slider event has to allocate hundreds of buffers and link shaders.
+    if(detail.update({inspect:!!(first||section.active||catalystView||iso||xray||airOn||sel||e>0||eT>0||service||force),
        zoom:cv.z,height:H,width:W,pixelsPerUnit:H/(2*Math.tan(vf)*Math.max(1,dist-54))}))shadowDirty=true;
     ren.info.reset();
     if(shadowDirty&&ren.shadowMap.enabled)ren.shadowMap.needsUpdate=true;
     shadowDirty=false;
     // Post processing uses a normal override that ignores per-part cut planes.
     FBLook.fieldWeight.value=iso||section.active||xray?0:Math.max(0,1-4*e)*(post.on?.79:1);
-    if(section.active||catalystView)ren.render(scene,cam);else post.render();
+    if(section.active||catalystView)ren.render(scene,cam);else post.render(preview);
     if(first){first=false;msg.hidden=true}
     framesDrawn++;frameCount++;
     if(now-frameStart>=1000){

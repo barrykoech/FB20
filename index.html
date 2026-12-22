@@ -234,7 +234,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
 .xb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square}
 .xb .i-as{display:none}.xb[aria-pressed=true] .i-ex{display:none}.xb[aria-pressed=true] .i-as{display:inline}
 .xb[aria-pressed=true]{background:var(--ink);color:var(--pan)}
-.bar #tear{flex:1}
+.bar #tear{flex:1;touch-action:pan-y}
 .bar .sbtn{min-width:40px;padding:0 10px}
 .bar output{min-width:14em;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar output b{color:var(--acct);font-weight:500;margin-right:10px}
@@ -336,6 +336,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
  .tr{max-width:32%}
  .lab{font-size:12px;letter-spacing:.01em}
  .bar .xb{font-size:14px;letter-spacing:.08em;padding:0 14px}
+ /* Reserve “Assemble” width so the thumb stays under the pointer. */
+ #exT{min-width:calc(8ch + .64em)}
  .controlRail{grid-area:left;display:flex;flex-direction:column;min-height:0}
  .left{flex:1;min-height:0}
  .car{flex:none;position:relative;display:grid;justify-items:center;padding:6px 14px 10px;background:var(--bg);border-top:1px solid var(--line)}
@@ -573,6 +575,7 @@ body:has(#soundMixer:modal){overflow:hidden}
 @media(max-width:900px){
   .stage{height:62svh}
   body[data-mode=service] .stage,body[data-mode=dyno] .stage{height:51svh}
+  body[data-mode=service] .stage{min-height:clamp(340px,var(--tear-height,340px),80svh)}
   .tgs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tg:nth-child(odd){border-right:1px solid var(--line)}
   .graphics select{font-size:16px}
@@ -1299,7 +1302,7 @@ body:has(#thermalPanel:modal){overflow:hidden}
     <button class="btn sbtn" id="prev" aria-label="Put the last layer back">‹</button>
     <input type="range" id="tear" min="0" max="8" step="0.01" value="0" aria-label="Teardown, eight steps">
     <button class="btn sbtn" id="next" aria-label="Take the next layer off">›</button>
-    <output id="oTear"><b>0 %</b>Assembled</output>
+    <output id="oTear" for="tear"><b>0 %</b><span>Assembled</span></output>
     </div>
   </div>
 

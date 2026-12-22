@@ -86,6 +86,8 @@ The throttle opens more quickly than it closes. Light pedal input during warm-up
 
 ### Graphics and battery use
 
+Drag the slider next to **Explode** to position the parts and camera together. Drag all the way back to reassemble. **Explode**, **Assemble** and the step buttons animate their moves unless reduced motion is on. The first draw prepares internal meshes for inspection. In Auto on desktop, the viewer skips the screen-space ambient occlusion pass during a drag and restores it on release.
+
 Use **Display → Graphics** to change rendering while the engine is running. The setting is saved locally when browser storage is available.
 
 | Setting | Behavior |
@@ -246,6 +248,8 @@ node preview-drive.cjs
 ```
 
 The build writes **FB20-Phase-5.5.html** beside the project folder. The optional previews write **FB20-Phase-5.5-starts.wav** and **FB20-Phase-5.5-drive.wav** there too. Rebuild after editing to update the portable copy. Each test uses the bundled version of Three.js where needed.
+
+For the WebGL drag regression, serve the project over local HTTP and open [tests/teardown.html](tests/teardown.html). It checks the slider against rendered part positions, camera framing, the return from Service and idle rendering at the current viewport size.
 
 Run `node tests/photos.cjs` for pixel offsets by feature. Supply the path to a previous unpacked FB20 folder as an argument to repeat the check against that build. The current build fails the check if coverage falls below 90%. The Node tests use numeric photo coordinates and require no image files.
 

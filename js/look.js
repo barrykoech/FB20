@@ -74,6 +74,9 @@ function bakeContacts(model){
 function phys(o, nz, flags) {
   flags = flags || {};
   o.side = T.DoubleSide;
+  // Solid parts still write depth and render in the opaque queue. Explicit
+  // NoBlending keeps the same alpha-capable shader when a layer fades.
+  o.blending = T.NoBlending;
   const m = new T.MeshPhysicalMaterial(o);
   if (m.emissive) m.emissive.setRGB(0, 0, 0);
   m.userData.nz = nz || [3, 0.06, 0.14, 0.06];
@@ -329,7 +332,13 @@ function post(ren, scene, cam, want) {
       if(next!==pixelRatio){pixelRatio=next;comp.setPixelRatio(next)}
       comp.setSize(w,h);
     };
-    o.render = () => { if (o.on) comp.render(); else ren.render(scene, cam); };
+    o.render = (preview=false) => {
+      if (!o.on) return ren.render(scene, cam);
+      // Skip the normal/depth and occlusion passes while scrubbing. Reuse
+      // the same render target and lighting programs on the final frame.
+      ao.enabled = !preview;
+      comp.render();
+    };
     // Release render-target storage while using the direct path. All passes
     // remain available when the automatic policy restores higher quality.
     o.off = () => { if(o.on){o.on=false;comp.setSize(2,2)} };
