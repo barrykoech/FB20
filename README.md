@@ -190,7 +190,9 @@ Open [the simulator](http://127.0.0.1:8720/). Reload after editing. Stop the ser
 3. **Drive** — Follow the [manual driving guide](#drive-the-five-speed-manual) to launch, change gears and compare how road load affects the engine.
 4. **Service** — Select **Service** or begin teardown. The engine stops, ignition locks, live pressure clears and you can turn the shaft using the 720° slider, 15° buttons or **Rotate**. The independent hand drive advances the crank at 90° per second. Removed parts stop following their drives. If teardown activated Service automatically, **Assemble** restores the previous mode with the engine off. If you entered Service manually, select **Free rev**, **Dyno** or **Drive** to return.
 
-Drag the engine to orbit, scroll to zoom and shift-drag to pan. Click an assembly to isolate it. **X-ray** helps reveal valve and piston motion. **1/40** slows the visual cycle while engine physics and audio continue at live speed. **Pause** freezes both. **Rumble** is an optional stylized exhaust preset.
+Drag with one finger or the mouse to rotate. Pinch around the detail you want to inspect, or point to it and scroll. Slide two fingers together or Shift-drag to pan. Rotation becomes finer as you zoom in. Reduced motion makes the camera follow your input directly.
+
+Click an assembly to isolate it. **X-ray** helps reveal valve and piston motion. **1/40** slows the visual cycle while engine physics and audio continue at live speed. **Pause** freezes both. **Rumble** is an optional stylized exhaust preset.
 
 | Keyboard | Action |
 | --- | --- |
@@ -212,6 +214,7 @@ Drag the engine to orbit, scroll to zoom and shift-drag to pan. Click an assembl
 | --- | --- |
 | [index.html](index.html) | Dashboard layout, controls and responsive styling |
 | [js/dashboard.js](js/dashboard.js) | Modes, inputs, instrument readouts, camera, frame loop and audio packets |
+| [js/orbit.js](js/orbit.js) | Pointer tracking, orbit damping, focused pinch and wheel zoom, and two-finger pan |
 | [js/geometry.js](js/geometry.js) | Exact indexing of static mesh attributes |
 | [js/detail.js](js/detail.js) | Visibility of enclosed parts and projected-size detail selection |
 | [js/performance.js](js/performance.js) | Frame scheduling, resolution policy and power-saving profiles |

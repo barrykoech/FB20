@@ -6024,6 +6024,119 @@ else window.FBPerformance=api;
 })();
 
 ;
+/* Camera gestures in CSS pixels. The dashboard owns the single frame loop. */
+(function(){
+'use strict';
+function create({canvas,cam,cv,ct,fit,reduce,wake,tap,hover}){
+  const pointers=new Map(),right=new THREE.Vector3(),up=new THREE.Vector3();
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  let bounds,travel=0,pending=false,rate=0,lastInput=0;
+  function begin(speed){
+    if(!rate){
+      // Interrupt a preset view where it is currently displayed.
+      ct.y=cv.y;ct.p=cv.p;ct.z=cv.z;ct.pan.copy(cv.t).sub(fit.c);
+    }
+    rate=speed;
+    lastInput=performance.now();
+    wake(lastInput);
+  }
+  function translate(x0,y0,x1,y1,zoom){
+    // Project both samples onto the camera's target plane. Scaling the
+    // offset as well as the distance keeps the zoom focus under the fingers.
+    const cx=bounds.left+bounds.width/2,cy=bounds.top+bounds.height/2;
+    const scale=2*cam.position.distanceTo(cv.t)*Math.tan(cam.fov*Math.PI/360)/(bounds.height*cv.z);
+    const z=clamp(zoom,.3,2.4);
+    right.setFromMatrixColumn(cam.matrix,0);
+    up.setFromMatrixColumn(cam.matrix,1);
+    ct.pan.addScaledVector(right,scale*((x0-cx)*ct.z-(x1-cx)*z));
+    ct.pan.addScaledVector(up,scale*((y1-cy)*z-(y0-cy)*ct.z));
+    ct.z=z;
+  }
+  function sample(){
+    if(!pending)return;
+    pending=false;
+    const [a,b]=pointers.values();
+    if(!a)return;
+    if(b){
+      // The two touch events arrive separately. Use their latest positions
+      // together, including the last pair before either finger lifts.
+      const span=Math.hypot(a.x-b.x,a.y-b.y),old=Math.hypot(a.x0-b.x0,a.y0-b.y0);
+      translate((a.x0+b.x0)/2,(a.y0+b.y0)/2,(a.x+b.x)/2,(a.y+b.y)/2,
+        span>8&&old>8?ct.z*old/span:ct.z);
+      b.x0=b.x;b.y0=b.y;
+    }else if(a.pan){
+      translate(a.x0,a.y0,a.x,a.y,ct.z);
+    }else{
+      const sensitivity=Math.min(.007,3.6/Math.min(bounds.width,bounds.height))*Math.min(1,Math.sqrt(ct.z));
+      ct.y-=(a.x-a.x0)*sensitivity;
+      ct.p=clamp(ct.p+(a.y-a.y0)*sensitivity,-1.2,1.54);
+    }
+    a.x0=a.x;a.y0=a.y;
+  }
+  canvas.addEventListener('pointerdown',ev=>{
+    if(pointers.size>=2)return;
+    sample();
+    bounds=canvas.getBoundingClientRect();
+    canvas.setPointerCapture(ev.pointerId);
+    const {clientX:x,clientY:y}=ev;
+    travel=pointers.size?Infinity:0;
+    pointers.set(ev.pointerId,{x,y,x0:x,y0:y,pan:ev.button===2||ev.shiftKey});
+    canvas.classList.add('drag');
+  });
+  canvas.addEventListener('pointermove',ev=>{
+    const q=pointers.get(ev.pointerId);
+    if(!q){
+      if(!pointers.size&&!rate&&ev.pointerType==='mouse')hover(ev);
+      return;
+    }
+    const dx=ev.clientX-q.x,dy=ev.clientY-q.y;
+    if(!dx&&!dy)return;
+    travel+=Math.abs(dx)+Math.abs(dy);
+    q.x=ev.clientX;q.y=ev.clientY;
+    pending=true;begin(60);
+  });
+  function end(ev){
+    const q=pointers.get(ev.pointerId);
+    if(!q)return;
+    sample();
+    pointers.delete(ev.pointerId);
+    if(!pointers.size){
+      canvas.classList.remove('drag');
+      if(travel<6&&!q.pan&&ev.type==='pointerup')tap(ev);
+    }
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end);
+  canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
+  canvas.addEventListener('wheel',ev=>{
+    ev.preventDefault();
+    if(!ev.deltaY||pointers.size)return;
+    if(!rate)bounds=canvas.getBoundingClientRect();
+    const unit=ev.deltaMode===1?16:ev.deltaMode===2?bounds.height:1;
+    const pinch=ev.ctrlKey&&ev.deltaMode===0;
+    const delta=ev.deltaY*unit*(pinch?.01:.0012);
+    begin(pinch?60:32);
+    const x=ev.clientX,y=ev.clientY;
+    translate(x,y,x,y,ct.z*Math.exp(delta));
+  },{passive:false});
+  function cancel(){
+    pending=false;rate=0;
+    pointers.clear();
+    canvas.classList.remove('drag');
+  }
+  function step(now,dt){
+    sample();
+    if(!rate)return 0;
+    // Frame-rate independent tracking with a bounded tail. The first
+    // frame after sleep has no timer delta but should already respond.
+    if(reduce||now-lastInput>=6000/rate){rate=0;return 1}
+    return 1-Math.exp(-rate*(dt||1/60));
+  }
+  return {step,cancel,get held(){return pointers.size>0}};
+}
+window.FBOrbit={create};
+})();
+
+;
 // Lossless indexing of the static triangle lists produced by FBK.merge.
 // Run once, after sampling the original vertices and before the first draw.
 (function(){
@@ -7133,8 +7246,8 @@ const ease=u=>u*u*(3-2*u);
 const air=FBFx.airflow(ENG,A.paths,CY,small?250:600,A.ports,A.valves);
 const flame=FBFx.flame(ENG,CY,M.DECK);
 
-function paint(){
-  invalidate();
+function paint(hoverOnly=false){
+  if(hoverOnly)frames.wake();else invalidate();
   for(const p of parts){const k=p.id===sel?.3:(p.id===hov||p.asm===hovA)?.16:0;
     for(const n in p.mats){const m=p.mats[n];m.emissive.setHex(k?0xff4f1f:0);m.emissiveIntensity=k}}
   for(const id in ptBtn)ptBtn[id].setAttribute('aria-pressed',id===sel);
@@ -7171,6 +7284,7 @@ function inspectCatalyst(on){
 }
 $('catView').onclick=()=>inspectCatalyst(!catalystView);
 function setIso(a){
+  orbit.cancel();
   if(catalystView)inspectCatalyst(false);
   if(a&&section.active)cutaway(0);
   if(iso==='exh'&&a!=='exh'&&exReturn){
@@ -7429,7 +7543,7 @@ function advance(elapsed,now){
 }
 document.addEventListener('visibilitychange',()=>{
   finishSoak();
-  if(document.hidden)releaseKeys();
+  if(document.hidden){releaseKeys();orbit.cancel()}
   last=0;
   frames.hide(document.hidden);
   if(!document.hidden)sceneChange();
@@ -7705,7 +7819,7 @@ tearEl.addEventListener('input',()=>setTear(+tearEl.value,true));
 const nextStep=()=>setTear(Math.floor(eT)+1),prevStep=()=>setTear(Math.ceil(eT)-1);
 $('next').onclick=nextStep;$('prev').onclick=prevStep;$('explode').onclick=()=>setTear(eT?0:NL);
 $('keep').onchange=ev=>{keep=ev.target.checked};
-function view(i){invalidate();const v=V[i];ct.y=v.y;ct.p=v.p;ct.z=1;ct.pan.set(0,0,0);let d=ct.y-cv.y;d=((d+Math.PI)%TAU+TAU)%TAU-Math.PI;cv.y=ct.y-d;lastIn=performance.now()}
+function view(i){orbit.cancel();invalidate();const v=V[i];ct.y=v.y;ct.p=v.p;ct.z=1;ct.pan.set(0,0,0);let d=ct.y-cv.y;d=((d+Math.PI)%TAU+TAU)%TAU-Math.PI;cv.y=ct.y-d;lastIn=performance.now()}
 $('inspectViews').onclick=$('views').onclick=ev=>{const b=ev.target.closest('button');if(b)view(+b.dataset.v)};
 $('xray').onchange=ev=>{if(section.active)cutaway(0);xray=ev.target.checked};
 $('air').onchange=ev=>{airOn=ev.target.checked;if(!airOn)air.clear()};
@@ -7718,6 +7832,7 @@ $('pause').onclick=()=>setPause(!paused);
 let sKey=false;
 let cutReturn=null,savedView=null;
 function cutaway(n,detail='cycle'){
+  orbit.cancel();
   const entering=n&&!section.active;
   if(!n&&!section.active)return;
   if(entering){
@@ -7815,7 +7930,7 @@ function releaseKeys(){
 addEventListener('blur',releaseKeys);
 
 /* ---------- camera input ---------- */
-const ptr=new Map();let moved=0,pinch=0,mid=null,lastHov=0;
+let lastHov=0;
 const ray=new T.Raycaster(),mv=new T.Vector2();
 function hit(ev){
   const r=canvas.getBoundingClientRect();mv.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);
@@ -7825,34 +7940,36 @@ function hit(ev){
   if(!hs.length)return null;
   const s=hs.find(h=>h.object.userData.p.op>.5)||hs[0];return s.object.userData.p.id;
 }
-function pan(dx,dy){
-  const k=cam.position.distanceTo(cv.t)*.0016,rt=new T.Vector3().setFromMatrixColumn(cam.matrix,0),up=new T.Vector3().setFromMatrixColumn(cam.matrix,1);
-  ct.pan.addScaledVector(rt,-dx*k).addScaledVector(up,dy*k);
+function hoverPart(id){
+  if(id===hov)return;
+  hov=id;
+  canvas.classList.toggle('hov',!!id);
+  paint(true);
 }
-canvas.addEventListener('pointerdown',ev=>{canvas.setPointerCapture(ev.pointerId);ptr.set(ev.pointerId,{x:ev.clientX,y:ev.clientY,b:ev.button,s:ev.shiftKey});moved=0;canvas.classList.add('drag');lastIn=performance.now();
-  if(ptr.size===2){const [a,b]=[...ptr.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2}}});
-canvas.addEventListener('pointermove',ev=>{
-  const q=ptr.get(ev.pointerId);
-  if(!q){if(ev.pointerType!=='mouse'||ev.timeStamp-lastHov<90)return;lastHov=ev.timeStamp;
-    const h=hit(ev);if(h!==hov){hov=h;paint();canvas.classList.toggle('hov',!!h)}return}
-  lastIn=performance.now();invalidate();
-  const dx=ev.clientX-q.x,dy=ev.clientY-q.y;q.x=ev.clientX;q.y=ev.clientY;moved+=Math.abs(dx)+Math.abs(dy);
-  if(ptr.size===1){
-    if(q.b===2||q.s)pan(dx,dy);
-    else{ct.y-=dx*.007;ct.p=clamp(ct.p+dy*.007,-1.2,1.5);cv.y=ct.y;cv.p=ct.p}
-  }else if(ptr.size===2){
-    const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-    if(pinch){ct.z=clamp(ct.z*pinch/d,.3,2.4);cv.z=ct.z}pinch=d;
-    if(mid)pan(m.x-mid.x,m.y-mid.y);mid=m;
+const orbit=FBOrbit.create({
+  canvas,cam,cv,ct,fit,reduce,
+  wake(now){
+    lastIn=now;
+    // The hovered mesh may have moved away from the pointer. Leave an
+    // explicit selection alone and resume picking on the next mouse move.
+    hoverPart(null);
+    frames.wake();
+  },
+  tap(ev){
+    const h=hit(ev);
+    if(h&&iso&&P[h].asm!==iso)return;
+    select(h&&h===sel?null:h);
+  },
+  hover(ev){
+    if(ev.timeStamp-lastHov<90)return;
+    lastHov=ev.timeStamp;
+    hoverPart(hit(ev));
   }
 });
-const up=ev=>{if(!ptr.has(ev.pointerId))return;ptr.delete(ev.pointerId);if(ptr.size<2){pinch=0;mid=null}
-  if(!ptr.size){canvas.classList.remove('drag');if(moved<6&&ev.type==='pointerup'){const h=hit(ev);
-    if(h&&iso&&P[h].asm!==iso)return;select(h&&h===sel?null:h)}}};
-canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
-canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
-canvas.addEventListener('wheel',ev=>{ev.preventDefault();lastIn=performance.now();ct.z=clamp(ct.z*Math.exp(ev.deltaY*.0012),.3,2.4)},{passive:false});
-canvas.addEventListener('pointerleave',()=>{if(hov&&!ptr.size){hov=null;paint();canvas.classList.remove('hov')}});
+canvas.addEventListener('pointerleave',()=>{
+  if(!orbit.held)hoverPart(null);
+});
+addEventListener('blur',orbit.cancel);
 
 /* ---------- sizing and quality ---------- */
 let W=1,H=1,screenDpr=devicePixelRatio;
@@ -8063,18 +8180,18 @@ function sv(id){
 /* ---------- frame ---------- */
 const lifts={};CY.forEach(c=>{lifts[c.n]={in:0,ex:0}});
 const dN=$('dN'),dV=$('dV'),dT=$('dT'),mN=$('mN'),mF=$('mF'),pP=$('pP'),pS=$('pS'),ring=$('ring');
-let camDist=100,last=0,lastUI=0,lastSV=0,lastPC=0,lastPD=0,lastFit=0,first=true,stShown='';
+let camDist=100,last=0,lastUI=0,lastSV=0,lastPC=0,lastPD=0,first=true,stShown='';
 let lastGauges=-Infinity,lastSpin=0,framesDrawn=0,frameStart=0,frameCount=0;
 let prevPose=NaN,prevTear=NaN,prevRoll=0,prevPitch=0,prevAngle=NaN;
 // Schedule new frames for input only. Hover and drag invalidate the scene
 // themselves so casual pointer movement over the dashboard costs no 3D work.
 for(const name of ['pointerdown','pointerup','pointercancel','lostpointercapture','click','input','change','keydown','keyup','blur']){
-  addEventListener(name,()=>{
+  addEventListener(name,ev=>{
+    if(ev.target===canvas)return;
     clock.flush();
     sceneChange();
   },{capture:true,passive:true});
 }
-canvas.addEventListener('wheel',invalidate,{passive:true});
 // The stage observer handles actual layout changes. A viewport-height
 // change alone (mobile browser chrome) needn't reallocate every target.
 addEventListener('resize',()=>{if(screenDpr!==devicePixelRatio)size()});
@@ -8085,8 +8202,7 @@ function loop(now,waking){
   if(waking)finishSoak(now);
   const t=now/1000,raw=last?Math.max(0,t-last):0,dt=Math.min(.05,raw);last=t;
   if(waking||!onScreen){frameStart=now;frameCount=0}
-  if(onScreen&&!waking&&perf.observe(raw))applyQuality();
-  const changed=dirty;dirty=false;
+  const follow=orbit.step(now,raw);
   const scrub=scrubFrame;scrubFrame=false;
   const previous=motionAngle();
   if(!paused){
@@ -8102,7 +8218,13 @@ function loop(now,waking){
       pendingTurn=0;
     }
   }
-  if(changed||waking||now-lastGauges>=16||stShown==='crank'&&S.st!=='crank'){
+  const stationary=paused||(service?!handPlay:S.st==='off'&&S.rpm===0&&quiet&&!roadChanged&&!S.rolling()&&Math.abs(S.thS-S.thr)<.0001&&Math.abs(S.roll)<1e-7&&Math.abs(S.pitch)<1e-7);
+  // A short inspection gesture shouldn't switch shader sets or resize
+  // the framebuffer mid-drag. Keep adapting during live engine motion.
+  const cameraOnly=follow&&stationary&&!dirty&&e===eT;
+  if(onScreen&&!waking&&!cameraOnly&&perf.observe(raw))applyQuality();
+  const changed=dirty;dirty=false;
+  if(!cameraOnly&&(changed||waking||now-lastGauges>=16||stShown==='crank'&&S.st!=='crank')){
     lastGauges=now;fastGauges(now);
   }
   const moving=e!==eT;
@@ -8175,15 +8297,20 @@ function loop(now,waking){
     else if(m.userData.f){m.userData.f=0;const k=sel==='plugs'?.3:hov==='plugs'?.16:0;m.emissive.setHex(k?0xff4f1f:0);m.emissiveIntensity=k}
   }
   flame.step(visual,sparkAt,S,(section.active||xray)&&!service&&!iso,section.c);
+  const oldYaw=cv.y,oldPitch=cv.p;
+  if(turn&&!section.active&&iso!=='exh'&&!reduce&&now-lastIn>3000&&!orbit.held){ct.y+=dt*.14;cv.y+=dt*.14}
+  const rotate=follow||1-Math.exp(-dt*8),zoom=follow||1-Math.exp(-dt*10);
+  cv.y+=(ct.y-cv.y)*rotate;cv.p+=(ct.p-cv.p)*rotate;cv.z+=(ct.z-cv.z)*zoom;
   const hideCar=!desktop.matches&&(!showLab||expanded||section.active||iso||sel||service||e>.03||cv.z<.91||xray);
   if(carEl.hidden!==hideCar)carEl.hidden=hideCar;
-  if(changed||moving||now-lastFit>150){lastFit=now;fitBox()}
-  const kf=scrub||reduce?1:1-Math.exp(-dt*3);
+  if(changed||moving||oldYaw!==cv.y||oldPitch!==cv.p)fitBox();
+  // Fit the displayed orientation. A second eased centre/radius would
+  // keep the camera drifting long after a finger has stopped moving.
+  const kf=scrub||reduce||follow?1:1-Math.exp(-dt*3);
+  if(follow)cv.t.sub(fit.c).add(fitT.c);
   fit.c.lerp(fitT.c,kf);fit.r+=(fitT.r-fit.r)*kf;fit.y+=(fitT.y-fit.y)*kf;
   FL.group.position.y=fit.y;
-  if(turn&&!section.active&&iso!=='exh'&&!reduce&&now-lastIn>3000&&!ptr.size){ct.y+=dt*.14;cv.y+=dt*.14}
-  cv.y+=(ct.y-cv.y)*(1-Math.exp(-dt*8));cv.p+=(ct.p-cv.p)*(1-Math.exp(-dt*8));cv.z+=(ct.z-cv.z)*(1-Math.exp(-dt*10));
-  cv.t.lerp(v3.copy(fit.c).add(ct.pan),scrub||reduce?1:1-Math.exp(-dt*10));
+  cv.t.lerp(v3.copy(fit.c).add(ct.pan),scrub||reduce?1:zoom);
   const vf=cam.fov*D/2,hf=Math.atan(Math.tan(vf)*cam.aspect),dist=fit.r/Math.sin(Math.min(vf,hf))*.86*cv.z;camDist=dist;
   cam.position.set(cv.t.x+dist*Math.cos(cv.p)*Math.sin(cv.y),cv.t.y+dist*Math.sin(cv.p),cv.t.z+dist*Math.cos(cv.p)*Math.cos(cv.y));
   FL.group.visible=!section.active&&iso!=='exh'&&cam.position.y>FL.group.position.y+.3;
@@ -8192,13 +8319,12 @@ function loop(now,waking){
   // Release wakes a full-quality draw. Keyboard input gets one automatically.
   const dragging=tearPointer!==null;
   const preview=(dragging||scrub)&&onScreen&&post.on&&perf.mode==='auto';
-  const wouldRest=(dragging||!preview)&&!(turn&&!reduce&&!section.active&&iso!=='exh')&&
-    (paused||(service?!handPlay:S.st==='off'&&S.rpm===0&&quiet&&!roadChanged&&!S.rolling()&&Math.abs(S.thS-S.thr)<.0001&&Math.abs(S.roll)<1e-7&&Math.abs(S.pitch)<1e-7))&&
+  const wouldRest=stationary&&(follow===0||follow===1)&&(dragging||!preview)&&!(turn&&!reduce&&!section.active&&iso!=='exh')&&
     e===eT&&Math.abs(cv.y-ct.y)<.0001&&Math.abs(cv.p-ct.p)<.0001&&Math.abs(cv.z-ct.z)<.0001&&
     Math.abs(fit.r-fitT.r)<.002&&fit.c.distanceToSquared(fitT.c)<.000004&&Math.abs(fit.y-fitT.y)<.002&&
     cv.t.distanceToSquared(v3.copy(fit.c).add(ct.pan))<.000004&&
     Math.abs(pv-Math.max(hold,pedV,key2?1:0))<.001;
-  if(!hideCar&&locatorVisible&&(waking||changed||wouldRest||now-lastLocator>=32)){
+  if(!cameraOnly&&!hideCar&&locatorVisible&&(waking||changed||wouldRest||now-lastLocator>=32)){
     vehicleLocator();
     lastLocator=now;
   }
@@ -8226,11 +8352,13 @@ function loop(now,waking){
   const pt=Math.max(hold,pedV,key2?1:0);pv+=(pt-pv)*(reduce?1:1-Math.exp(-dt*32));
   if(Math.abs(pv-(pP.v??-1))>.002){pP.v=pv;const k=1-.16*pv;pP.setAttribute('transform',`matrix(1 0 0 ${k.toFixed(4)} 0 ${(160*(1-k)).toFixed(2)})`);pS.setAttribute('opacity',(pv*.9).toFixed(3))}
 
-  if(changed||wouldRest||now-lastUI>80||service&&handPlay||stShown==='crank'&&S.st!=='crank'){lastUI=now;ui(now)}
-  if(instruments.open&&!paused&&!service)instruments.drawVapor(now);
-  if(changed||wouldRest||now-lastSV>250){lastSV=now;for(const p of parts){const [txt,on]=sv(p.id),el=svEl[p.id];if(el.textContent!==txt)el.textContent=txt;el.classList.toggle('on',!!on)}}
-  if(changed||wouldRest||now-lastPC>75||S.burn!==lastCycleBurn||(S.st==='off'&&S.rpm<1)!==lastCycleStop){lastPC=now;pCompute();lastPD=-Infinity}
-  if(changed||wouldRest||now-lastPD>40){lastPD=now;pDraw(ang[section.n])}
+  if(!cameraOnly||wouldRest){
+    if(changed||wouldRest||now-lastUI>80||service&&handPlay||stShown==='crank'&&S.st!=='crank'){lastUI=now;ui(now)}
+    if(instruments.open&&!paused&&!service)instruments.drawVapor(now);
+    if(changed||wouldRest||now-lastSV>250){lastSV=now;for(const p of parts){const [txt,on]=sv(p.id),el=svEl[p.id];if(el.textContent!==txt)el.textContent=txt;el.classList.toggle('on',!!on)}}
+    if(changed||wouldRest||now-lastPC>75||S.burn!==lastCycleBurn||(S.st==='off'&&S.rpm<1)!==lastCycleStop){lastPC=now;pCompute();lastPD=-Infinity}
+    if(changed||wouldRest||now-lastPD>40){lastPD=now;pDraw(ang[section.n])}
+  }
   if(wouldRest){
     if(lastGauges!==now)fastGauges(now);
     if(!paused&&!service)sleepAt=now;
@@ -8333,7 +8461,7 @@ wallClock();setInterval(wallClock,1000);
 paint();pCompute();fastGauges(performance.now());ui(performance.now());frames.hide(document.hidden);
 window.__fb={S,M,ren,post,parts,P,air,memory,perf,redraw:sceneChange,get framesDrawn(){return framesDrawn},get resting(){return frames.resting},get e(){return e},setTear,select,setIso,view,cam,info:()=>ren.info.render,low:()=>low,setHold,setPause,pk:()=>({pk,pkAt,imep,pMax}),
   snap:()=>{sceneChange();e=eT;layout();fitBox();fit.c.copy(fitT.c);fit.r=fitT.r;fit.y=fitT.y;cv.t.copy(fit.c).add(ct.pan)},
-  setCam:(y,p,z,px,py,pz)=>{invalidate();ct.y=cv.y=y;ct.p=cv.p=p;ct.z=cv.z=z||1;ct.pan.set(px||0,py||0,pz||0);lastIn=performance.now()+1e9}};
+  setCam:(y,p,z,px,py,pz)=>{orbit.cancel();invalidate();ct.y=cv.y=y;ct.p=cv.p=p;ct.z=cv.z=z||1;ct.pan.set(px||0,py||0,pz||0);lastIn=performance.now()+1e9}};
 }
 };
 
