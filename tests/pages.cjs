@@ -31,7 +31,7 @@ assert.ok(html.indexOf(scripts[1])<html.indexOf('</head>'));
 assert.equal(html.match(/font-display:swap/g).length,4);
 const app=files.get(scripts[1]).toString();
 assert.ok(app.endsWith(';window.FBStart();\n'));
-for(const name of ['drivetrain','driver','thermal','instruments','vapor','sim','cycle','dsp','sound','model','orbit','dashboard']){
+for(const name of ['drivetrain','driver','thermal','instruments','vapor','vehicle','sim','cycle','dsp','sound','model','orbit','dashboard']){
   assert.ok(app.includes(fs.readFileSync(path.join(root,'js',name+'.js'),'utf8')),name+' changed during bundling');
 }
 // Run the deferred scripts in document order, stopping at the DOM entry point.
@@ -42,7 +42,7 @@ for(const filename of scripts){
   vm.runInContext(code,context,{filename});
 }
 assert.equal(context.FBK.detail,.55,'small-screen detail setting lost');
-for(const name of ['FBDrivetrain','FBDriver','FBThermal','FBInstruments','FBVapor','FBAudioPacket','FBSim','FBCycle','FBDSP','FBSound','FBModel','FBGeometry','FBDetail','FBPerformance','FBOrbit','FBStart']){
+for(const name of ['FBDrivetrain','FBDriver','FBThermal','FBInstruments','FBVapor','FBVehicle','FBAudioPacket','FBSim','FBCycle','FBDSP','FBSound','FBModel','FBGeometry','FBDetail','FBPerformance','FBOrbit','FBStart']){
   assert.ok(context[name],name+' missing from Pages');
 }
 let transfer=0;

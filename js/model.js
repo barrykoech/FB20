@@ -2091,7 +2091,9 @@ function update(th, st) {
   CY.forEach(c => { ang[c.n] = ((thd - c.fire) % 720 + 720) % 720; });
   // A disconnected roller stops spinning, but the unloaded spring must still
   // return its valve to the seat. Use the displayed removal travel during the fade.
-  const gap=st.camGap??(layer>4?9:0);
+  // Live separation only moves the display groups. The cam remains
+  // coupled to its follower unless the user chose the Service bench.
+  const gap=st.service?(st.camGap??(layer>4?9:0)):0;
   for (const b of [1, -1]) {
     let k = 0;
     if(layer<=6)CY.forEach(c => {

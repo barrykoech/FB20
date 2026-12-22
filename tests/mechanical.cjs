@@ -307,6 +307,30 @@ function sweep(M) {
   assert.ok(springError<1e-5,'spring and retainer disconnected');
 }
 
+// Separating assemblies for a running view must leave both ends of every
+// connecting rod on their journals and all drives in their usual phases.
+function checkLiveExplode(M){
+  const {A,CY}=M;
+  for(const tear of [5,7,8])for(const deg of [0,90,255,465,630,720]){
+    const th=deg*D,thr=deg/720;
+    M.update(th,{st:'run',service:false,tear,camGap:9,rpm:3500,thr,avcs:11,exAvcs:3.5});
+    for(const part of [A.crank,A.fly,A.damper,A.csprk])near(part.rotation.z,th);
+    for(const part of [A.alt,A.pump,A.ac,A.tens,A.idl])near(part.g.rotation.z,th*part.ratio);
+    for(const sprocket of A.sprk)near(sprocket.rotation.z,th/2);
+    for(const cam of A.cams)near(cam.g.rotation.z,th/2+(cam.s>0?11:-3.5)*D);
+    near(A.plate.rotation.x,thr*82*D);
+    for(const {b,n,fire,z} of CY){
+      const i=n>2?1:0,phase=th-fire*D;
+      const journal=new T.Vector3(b*4.5*Math.cos(phase),b*4.5*Math.sin(phase),z);
+      const rod=matrix(A.rods[b][0],i),pin=position(A.pistons[b][2],i);
+      near(journal.distanceTo(new T.Vector3().setFromMatrixPosition(rod)),0);
+      near(pin.distanceTo(new T.Vector3(13.05,0,0).applyMatrix4(rod)),0);
+      near(pin.y,0);near(pin.z,z);
+      near(pin.distanceTo(position(A.pistons[b][0],i)),0);
+    }
+  }
+}
+
 (async ()=>{
   const M=await FBModel.build(), {CY, A, P}=M;
   let count=0;
@@ -326,6 +350,7 @@ function sweep(M) {
   sweep(M);
   checkCase(M);
   checkChamber(M);
+  checkLiveExplode(M);
   M.update(1,{crank:true,time:20});
   near(A.starter.g.position.z,0);
   const starter=A.starter.g.rotation.z;

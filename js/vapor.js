@@ -187,7 +187,7 @@ function create(canvas){
   return {draw,clear};
 }
 
-const api={create};
+const api={create,mistAtlas:canvas=>bitmap(canvas,3*TILE,TILE,fog)};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.FBVapor=api;
 })();

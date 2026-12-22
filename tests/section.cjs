@@ -87,6 +87,17 @@ const close=(a,b,e=1e-5)=>assert.ok(Math.abs(a-b)<e,a+' ≠ '+b);
     }
   }
   section.set(0);
+  // In the live exploded view the apparent gap is purely visual. Confirm
+  // both opening events with the same gap that seats the valves in Service.
+  for(const {b,fire,n} of CY){
+    for(const [angle,side] of [[255,-1],[465,1]]){
+      M.update(radians(fire+angle),{st:'run',service:false,tear:8,camGap:9});
+      for(const v of A.valves[b].items.filter(v=>v.c.n===n)){
+        close(v.lift,v.s===side?.9:0);
+        assert.equal(Math.abs(v.rockAngle)>1e-5,v.s===side);
+      }
+    }
+  }
   M.update(radians(465),{service:true,tear:4});
   const first=A.valves[1].items[0],rollerAngle=first.rollerAngle;
   close(first.lift,.9);

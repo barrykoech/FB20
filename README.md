@@ -11,6 +11,15 @@ This simulator models a naturally aspirated 2012 Subaru Impreza 2.0i. The Rev 11
 
 Open the [live simulator](https://barrykoech.github.io/FB20/) and hold **Start engine** until the engine catches. For an offline copy, run `node build.cjs` and open **FB20-Phase-5.5.html** in the parent folder. See [publishing instructions](PUBLISH.md) for updating the optimized GitHub Pages site in `docs/`.
 
+## Watch the engine run in exploded view
+
+1. In **Free rev**, **Dyno** or **Drive**, select **Explode** or move the slider. RPM, throttle, sound and the selected mode carry through. If the engine is off, press and hold the **Hold start** button in the model until it catches. Drive still requires the clutch.
+2. Hold down **W** or the **Hold rev** button. Slide up on the button to ease off. Release to return to the throttle set by the pedal or **Hold** slider.
+3. At step eight, choose **1/40×** to follow the pistons, crank and valve lift. The firing indicator follows the 1–3–2–4 order. The warm glow above each piston marks the simulated heat release. The sound and gauges stay at actual speed.
+4. **Assemble** restores the exterior while the engine keeps running. For a stopped engine with detached parts and a hand crank, select **Service**.
+
+The exploded view offsets or hides assemblies for visibility. The simulation still treats the engine as assembled. Each rod stays connected to its crankpin and piston. The spark plugs and valves move out with their banks so you can see the crowns.
+
 ## Drive the five-speed manual
 
 1. Choose **Drive** on level ground. The car starts in neutral with the clutch pressed. Hold **Start engine** or **S** until it catches. For a driver's perspective choose **Mixer → Cabin**.
@@ -156,13 +165,13 @@ The 90% target and the 3% tolerance are working criteria for this revision. We u
 2. Toggle **Hoses** to expose the drive. The yellow oil cap and dipstick loop, red terminal boot, intake manifold and electrical connectors have nonmetallic finishes. The rubber belt and hoses are rougher than the moulded parts. The black pulleys and spin-on oil filter are painted metal.
 3. Choose **Exhaust** to isolate the assembly. Toggle **Shield** to see the two pairs of runners join. Choose **Catalyst** to open the front of the can and inspect the ceramic channels between the two probes. Choose **Catalyst** again to restore the shell, or **Whole engine** to return. These inspection controls leave engine speed and sound unchanged.
 4. Use **Callouts**, **Turntable** and **Airflow** in Display to turn on the diagram aids. They start off to keep the assembled surfaces visible. The cylinder cutaway temporarily enables its own labels on larger displays and flow markers unless reduced motion is requested.
-5. On desktop the vehicle locator stays at the bottom left, including while changing modes, scrolling the controls and enlarging the engine. On smaller screens, turn on **Display → Callouts** with the engine assembled, then scroll below the controls. The pointer marks the engine bay on a render of the owner’s Impreza. In **Drive**, each rim follows its axle and the brake lamp responds to braking and hill hold.
+5. On desktop the vehicle locator stays at the bottom left, including while changing modes, scrolling the controls and enlarging the engine. On smaller screens a compact Impreza appears beside the running engine. Zooming in or inspecting a part hides it. For the larger view with the engine bay marked, turn on **Display → Callouts** and scroll below the controls. The car shudders under throttle. Cold exhaust produces visible condensation which fades as the outlet warms. In **Drive** the body pitches during acceleration and braking, each rim follows its axle and the brake lamp responds to braking and hill hold. Reduced motion keeps the car still and hides the mist.
 
 The front drive uses a six-rib belt with a modeled 1,769 mm pitch path. The alternator rotates at approximately 2.42 times crank speed. Tension is fixed and the air conditioning clutch stays open. The exterior uses geometry-based contact shading, which fades away as the engine comes apart.
 
 Rev 11 adds reinforcement around the accessory mounts and oil pump, a pressure switch beneath the filter, corrugated conduit with separate clips, angled solenoid sockets and intake reinforcement. The lower sump uses a dark pressed-steel finish below the cast upper pan. This finish is a modelling choice informed by [the Impreza oil pan assembly](https://www.subarupartsdeal.com/parts-list/2012-subaru-impreza-sedan/engine_main/oil_pan.html) and [examples of steel replacement pans](https://www.sparepartstore24.co.uk/subaru-spares/impreza-hatchback-gp/112816/10589/oil-pan).
 
-With the engine warm and added loads off, choose **Full pull** in **Dyno** at 4,200 rpm to see the assembled engine lean about 0.68° under 197 N·m and settle on release. A damped spring model uses the reaction torque about the crank. Estimated roll inertia is 5.4 kg·m², stiffness is 16,500 N·m/rad and damping is 240 N·m·s/rad. This visual response leaves crankshaft speed and audio events unchanged. It pauses in inspection views, slow motion, teardown and when reduced motion is requested.
+With the engine warm and added loads off, choose **Full pull** in **Dyno** at 4,200 rpm to see the assembled engine lean about 0.68° under 197 N·m and settle on release. A damped spring model uses the reaction torque about the crank. Estimated roll inertia is 5.4 kg·m², stiffness is 16,500 N·m/rad and damping is 240 N·m·s/rad. This visual response leaves crankshaft speed and audio events unchanged. The mount movement is gentler in the live exploded view and stops during Service, slow motion, isolation, X-ray and cutaway inspection or when reduced motion is requested.
 
 ## Run
 
@@ -188,7 +197,7 @@ Open [the simulator](http://127.0.0.1:8720/). Reload after editing. Stop the ser
 1. **Free rev** — Hold **Start engine** or **S** until the engine catches. The preset buttons apply throttle positions calibrated for a warm, unloaded engine. **Pull** settles near 4,200 rpm once warm. Cold oil and accessory loads reduce free-running speed. Net shaft torque falls toward zero because no external load absorbs power. Release the throttle with **Idle** to see fuel cut and engine braking. Scroll the left column to reach the throttle hold and presets.
 2. **Dyno** — Start the engine if needed. Choose a brake target and press **Full pull** to hold full pedal. With the engine warm and extra loads off, look for approximately 197 N·m at 4,200 rpm. Change the target to 6,200 rpm to see 110 kW. Use **Release** to lift off. The brake absorbs power above the selected speed and cannot drive the engine up to that speed. Changing between live modes clears throttle hold.
 3. **Drive** — Follow the [manual driving guide](#drive-the-five-speed-manual) to launch, change gears and compare how road load affects the engine.
-4. **Service** — Select **Service** or begin teardown. The engine stops, ignition locks, live pressure clears and you can turn the shaft using the 720° slider, 15° buttons or **Rotate**. The independent hand drive advances the crank at 90° per second. Removed parts stop following their drives. If teardown activated Service automatically, **Assemble** restores the previous mode with the engine off. If you entered Service manually, select **Free rev**, **Dyno** or **Drive** to return.
+4. **Service** — Select **Service** for manual teardown. The engine stops, ignition locks, live pressure clears and you can turn the shaft using the 720° slider, 15° buttons or **Rotate**. The independent hand drive advances the crank at 90° per second. Removed parts stop following their drives. Select **Free rev**, **Dyno** or **Drive** to return at the same slider position. The engine stays off until you start it.
 
 Drag with one finger or the mouse to rotate. Pinch around the detail you want to inspect, or point to it and scroll. Slide two fingers together or Shift-drag to pan. Rotation becomes finer as you zoom in. Reduced motion makes the camera follow your input directly.
 
@@ -254,6 +263,8 @@ The build writes **FB20-Phase-5.5.html** beside the project folder. The optional
 
 For the WebGL drag regression, serve the project over local HTTP and open [tests/teardown.html](tests/teardown.html). It checks the slider against rendered part positions, camera framing, the return from Service and idle rendering at the current viewport size.
 
+For the optional live controls test, build with `node build.cjs --pages` and run `node tests/live.cjs` in an environment with Playwright and Chromium. Set `CHROME_PATH` to use an installed Chrome binary. The test uses the local build at four screen sizes. Its 20 checks per layout exercise the ignition, touch and mouse throttle, engine and valve motion, firing order, audio signal, slow motion, locator effects, mode changes and shutdown. The percentage records functional checks passed. The separate photo comparison above measures feature positions.
+
 Run `node tests/photos.cjs` for pixel offsets by feature. Supply the path to a previous unpacked FB20 folder as an argument to repeat the check against that build. The current build fails the check if coverage falls below 90%. The Node tests use numeric photo coordinates and require no image files.
 
 The optional comparison build embeds the three original PNGs in **FB20-Phase-5.5-comparison.html**. The simulator and source archive omit the photos. To rebuild the comparison with the original images, supply them in the original order and dimensions (1000 × 1000, 1000 × 1000 and 1000 × 667).
@@ -288,6 +299,7 @@ The tests exercise the desktop and reduced-detail meshes. The figures below desc
 - `node tests/drive-audio.cjs` checks gear grinding, shaft impacts, hot clutch judder, tire scrub, surface changes and ABS at 44.1, 48 and 96 kHz.
 - `node tests/thermal.cjs` covers 336 starts, a 21-minute idle, the heat balance of the four engine masses, load changes, cooling, fuel cut, heat soak and restarts.
 - `node tests/instruments.cjs` and `node tests/vapor.cjs` check control interlocks, the rolling temperature plot and the outlet illustration.
+- `node tests/vehicle.cjs` checks plumes, throttle vibration, launch and braking pitch, pause, shutdown and reduced motion.
 - `node tests/thermal-audio.cjs` checks temperature-dependent propagation, oil and fan sounds, cold and warm starts, and shutdown at three sample rates.
 
 - `node tests/audio.cjs` checks event delivery and fuel cuts at 44.1, 48 and 96 kHz. It exercises uneven frame timing, a held limiter, lift-off and duplicate packets.

@@ -4621,7 +4621,9 @@ function update(th, st) {
   CY.forEach(c => { ang[c.n] = ((thd - c.fire) % 720 + 720) % 720; });
   // A disconnected roller stops spinning, but the unloaded spring must still
   // return its valve to the seat. Use the displayed removal travel during the fade.
-  const gap=st.camGap??(layer>4?9:0);
+  // Live separation only moves the display groups. The cam remains
+  // coupled to its follower unless the user chose the Service bench.
+  const gap=st.service?(st.camGap??(layer>4?9:0)):0;
   for (const b of [1, -1]) {
     let k = 0;
     if(layer<=6)CY.forEach(c => {
@@ -4961,7 +4963,7 @@ function airflow(parent, paths, CY, N, ports, valves) {
 }
 
 /* one warm point light that jumps to whichever chamber is firing, plus a glow sprite in each chamber */
-function flame(parent, CY, DECK) {
+function flame(parent, CY, DECK, pistons) {
   const light = new T.PointLight(0xff8a3c, 0, 26, 2); parent.add(light);
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -4972,16 +4974,25 @@ function flame(parent, CY, DECK) {
     const s = new T.Sprite(new T.SpriteMaterial({map: tex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0}));
     s.position.set(cy.b * (DECK + 0.2), 0, cy.z); s.scale.set(7, 7, 1); parent.add(s); sp[cy.n] = s;
   });
-  function step(degrees, sparkAt, s, on, section) {
+  function step(degrees, sparkAt, s, on, section, exposed=0) {
     let best = 0, bc = null;
     CY.forEach(cy => {
       const age = degrees - sparkAt[cy.n];
-      const v = on&&(!section||section.n===cy.n) ? FBCycle.glow(s, age) * (0.35 + 0.65 * s.load) : 0;
-      sp[cy.n].material.opacity = v; sp[cy.n].visible = v > 0.01;
+      const sprite=sp[cy.n];
+      const v = on&&(!section||section.n===cy.n) ? FBCycle.glow(s, age) * (0.35 + 0.65 * s.load + .35*exposed) : 0;
+      sprite.material.opacity = Math.min(v,1); sprite.visible = v > 0.01;
+      if(sprite.visible){
+        // Move the heat-release marker with the crown as the crankcase clears.
+        // Each bank stores the front piston first, then the rear piston.
+        const deck=cy.b*(DECK+.2);
+        const pin=exposed?pistons[cy.b][0].instanceMatrix.array[cy.n>2?28:12]:0;
+        sprite.position.x=deck+exposed*(pin+cy.b*4.6-deck);
+        sprite.scale.set(7+2*exposed,7+2*exposed,1);
+      }
       if (v > best) { best = v; bc = cy; }
     });
     light.intensity = best * 170; /* candela: physical inverse-square falloff */
-    if (bc) light.position.set(bc.b * (DECK - 1.5), 0, bc.z);
+    if (bc) light.position.set(sp[bc.n].position.x+bc.b*(2.4*exposed-1.7), 0, bc.z);
   }
   return {step, light};
 }
@@ -6534,9 +6545,87 @@ function create(canvas){
   return {draw,clear};
 }
 
-const api={create};
+const api={create,mistAtlas:canvas=>bitmap(canvas,3*TILE,TILE,fog)};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.FBVapor=api;
+})();
+
+;
+/* Side-view motion and condensation. Reuse the simulation clock, the
+   camera's visible-only locator updates and the thermal panel's mist masks. */
+(function(){
+'use strict';
+const sat=x=>Math.max(0,Math.min(1,x));
+const width=216,height=186;
+
+function create(body,canvas,reduced){
+  let ctx,atlas,last=-1,phase=0,visible=false;
+  function clear(){
+    if(visible)ctx.clearRect(0,0,width,height);
+    visible=false;
+  }
+  function draw(s,paused,service,dark=true){
+    if(reduced||service||s.st==='off'){
+      if(last>=0){body.style.transform='';clear();last=-1;phase=0}
+      return;
+    }
+    if(paused||last===s.time)return;
+    const dt=last<0?0:Math.max(0,s.time-last);
+    last=s.time;
+    const running=s.st==='run',t=s.thermal;
+    const drive=s.mode==='drive',load=running?s.load*s.thS:0;
+    // The 8.8 Hz mount mode makes a torque transient legible in a small
+    // side view. Keep the once-per-cycle pulse below the display Nyquist.
+    const reaction=Math.tanh(95*s.roll);
+    const amplitude=sat(Math.abs(reaction)+.26*load);
+    const vibration=55.3*s.time;
+    const pulse=sat(1-s.rpm/1450)*Math.sin(s.angle*Math.PI/360);
+    const sway=amplitude*Math.sin(vibration)+.23*pulse;
+    const x=.0024*amplitude*Math.cos(vibration),y=.008*sway;
+    // Screen y points down. Positive vehicle acceleration raises the nose.
+    const pitch=.012*Math.tanh(.29*reaction+.25*sway-(drive?150*s.pitch:0));
+    body.style.transform=`translate(${(100*x).toFixed(3)}%,${(100*y).toFixed(3)}%) rotate(${pitch.toFixed(5)}rad)`;
+
+    const road=drive?sat(Math.abs(s.drive.speed)/24):0;
+    const flow=sat(Math.sqrt(s.rpm/6500*(.19+.81*s.load)*(t.tail+273.15)/480));
+    // Condensate dominates on cold starts. At a hot, dry outlet show only
+    // a faint haze under throttle. Fuel cut lets the exhaust stream decay.
+    const opacity=(Math.sqrt(sat(t.vapor))*(.48+.18*flow)+.09*load*t.exhaustFlow)/(1+.65*road);
+    clear();
+    if(!running||opacity<.012)return;
+    if(!ctx){
+      canvas.width=width;canvas.height=height;
+      ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      atlas=FBVapor.mistAtlas(canvas);
+    }
+    visible=true;
+    phase=(phase+dt*(.82+1.32*flow+1.8*road))%1;
+    const rise=(.33+.18*sat((t.tail-t.ambient)/150))/(1+flow+1.8*road);
+    // The lip is at 3.8%, 80.5% of the 5:2 image. Only fresh exhaust
+    // follows the moving outlet. Older eddies rise into the slipstream.
+    const dx=.89*x/.24,dy=(y-.462*2.5*pitch)/.58;
+    const tile=atlas.height;
+    for(let i=0;i<24;i++){
+      const age=(phase+i/24)%1,travel=age*(1.42-.42*age);
+      const swirl=Math.sin(i*2.4+age*9),near=(1-age)**3;
+      const a=.85+dx*near-travel*(.62+.13*flow+.12*road);
+      const b=.733+dy*near+.038*travel-rise*age*age+.105*age*swirl;
+      const size=height*(.115+age*(.52+.13*Math.sin(i*4.3)));
+      ctx.globalAlpha=opacity*sat(36*age)*(1-age)**1.35*(.92+.22*swirl);
+      ctx.drawImage(atlas,i%3*tile,0,tile,tile,a*width-size*.67,b*height-size*.5,size*1.34,size);
+    }
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation='source-in';
+    ctx.fillStyle=dark?'#e3e9f0':'#5f6a77';
+    ctx.fillRect(0,0,width,height);
+    ctx.globalCompositeOperation='source-over';
+  }
+  return {draw};
+}
+const api={create};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else window.FBVehicle=api;
 })();
 
 ;
@@ -7244,7 +7333,7 @@ const fit={c:new T.Vector3(0,-1,4),r:44,y:-17.8},fitT={c:new T.Vector3(0,-1,4),r
 const ease=u=>u*u*(3-2*u);
 
 const air=FBFx.airflow(ENG,A.paths,CY,small?250:600,A.ports,A.valves);
-const flame=FBFx.flame(ENG,CY,M.DECK);
+const flame=FBFx.flame(ENG,CY,M.DECK,A.pistons);
 
 function paint(hoverOnly=false){
   if(hoverOnly)frames.wake();else invalidate();
@@ -7289,6 +7378,9 @@ function setIso(a){
   if(a&&section.active)cutaway(0);
   if(iso==='exh'&&a!=='exh'&&exReturn){
     Object.assign(ct,exReturn);exReturn=null;
+  }
+  if(a&&eT&&!parts.some(p=>p.asm===a&&p.g.visible)){
+    setTear(0);e=0;
   }
   if(a==='exh'&&iso!=='exh'){
     if(eT)setTear(0);
@@ -7336,12 +7428,16 @@ $('cX').onclick=()=>select(null);
 $('cIso').onclick=()=>{const p=P[sel];if(p)setIso(iso===p.asm?null:p.asm)};
 
 /* ---------- opacity: teardown fade, see-through casings, airflow veils, isolate ---------- */
+const rotating=new Set(['crank','rods','pistons','fly']);
+const chamber=new Set(['valR','valL','plugs']);
 function layout(){
   for(const p of parts){
-    const u=ease(clamp(e-(p.layer-1),0,1)),d=p.dir;
+    // In a live cutaway the journals, pins and flywheel stay connected.
+    // Service still separates the individual pieces for hand inspection.
+    const u=!service&&rotating.has(p.id)?0:ease(clamp(e-(p.layer-1),0,1)),d=p.dir;
     p.g.position.set((d[3]||0)*u,d[1]*u,d[2]*u);
     p.h['1'].position.x=d[0]*u;p.h['-1'].position.x=-d[0]*u;
-    let o=keep?1:1-clamp((e-p.layer)/.6,0,1);
+    let o=keep||(!service&&chamber.has(p.id))?1:1-clamp((e-p.layer)/.6,0,1);
     if(iso&&p.asm!==iso)o=xray?Math.min(o,.06):0;
     if(!section.includes(p)||(!hoses&&p.id==='radiator')||(!shield&&p.id==='heatShields'))o=0;
     if(xray&&!section.active&&p.casing)o*=p.id===sel?.42:.13;
@@ -7370,7 +7466,7 @@ function fitBox(){
     for(const k in p.box){
       off.copy(p.g.position);off.x+=p.h[k].position.x;
       tb.copy(p.box[k]).translate(off);b.union(tb);
-      if(retained&&p.layer>e)retained.union(tb);
+      if(retained&&(p.layer>e||(!service&&chamber.has(p.id))))retained.union(tb);
     }
   }
   if(b.isEmpty())return;
@@ -7380,6 +7476,8 @@ function fitBox(){
     b.min.lerp(retained.min,fade);b.max.lerp(retained.max,fade);
   }
   b.getCenter(fitT.c);fitT.r=Math.max(10,b.getSize(off).length()/2);fitT.y=Math.min(-17.8,b.min.y-.8);
+  // A near-side spring projects beyond the static bounds on narrow phones.
+  if(!service&&!iso&&!keep&&W<H)fitT.r*=1+.1*ease(clamp(e-6.6,0,1))*clamp((1-W/H)*6,0,1);
   // Reserve room for the controls while keeping shallow assemblies large in frame.
   if(catalystView){
     fitT.c.copy(A.catalyst.center).add(new T.Vector3(0,1.3,0));
@@ -7406,7 +7504,7 @@ function fitBox(){
 }
 
 /* ---------- engine mode and the bench ---------- */
-let service=false,handPlay=false,returnMode=null,handBase=0,engineRevs=0,visualTime=0;
+let service=false,handPlay=false,handBase=0,engineRevs=0,visualTime=0;
 let currentSpark=0, lastCycleBurn=false, lastCycleStop=false;
 const sparkUntil=[0,0,0,0,0], sparkAt=[0,-Infinity,-Infinity,-Infinity,-Infinity];
 const motionAngle=()=>th/D;
@@ -7445,12 +7543,11 @@ function rebaseHand(){
 function changeMode(mode){
   finishSoak();
   const wasService=service,enter=mode==='service';
-  if(!enter&&eT>0){returnMode=null;setTear(0)}
   if(paused)setPause(false);
   service=enter;
   driveClutchKey=driveBrakeKey=false;
   document.body.dataset.mode=mode;
-  if(!enter)stage.style.removeProperty('--tear-height');
+  releaseRev();
   driver.mode(mode==='drive');
   rotateHand(false);
   if(enter){
@@ -7463,7 +7560,7 @@ function changeMode(mode){
     $('slow').checked=slow=false;$('slowB').setAttribute('aria-pressed',false);
   }else{
     S.selectMode(mode);
-    if(wasService){eT=0;S.halt();S.angle=motionAngle();air.clear()}
+    if(wasService){S.halt();S.angle=motionAngle();air.clear()}
     // Changing benches releases the pedal so removing the brake cannot cause a sudden flare.
     pedV=0;key2=pedKey=false;pedPid=null;
   }
@@ -7482,11 +7579,11 @@ function changeMode(mode){
     b.disabled=service;
     if(i===3){b.dataset.r=dyno?'6200':'6500';b.querySelector('b').textContent=dyno?'Peak':'Limit';b.querySelector('span').textContent=b.dataset.r}
   });
-  setHold(0);targetRPM(S.targetRPM);sndPause();
+  syncLiveView();setHold(0);targetRPM(S.targetRPM);sndPause();
 }
 for(const m of ['free','dyno','drive','service'])$(m).onclick=()=>{
   if(service?m==='service':S.mode===m)return;
-  cutReturn=null;returnMode=null;changeMode(m);
+  cutReturn=null;changeMode(m);
 };
 $('target').oninput=ev=>{targetRPM(+ev.target.value);setHold(hold)};
 $('fullPull').onclick=()=>{
@@ -7657,8 +7754,39 @@ $('snd').checked=sndOn;
 resetMix();
 
 /* ---------- throttle: hold slider, pedal and keys combine; the highest wins ---------- */
+const liveRev=$('liveRev'),liveStart=$('liveStart'),liveSlow=$('liveSlow');
+let revPointer=null,revY=0,revValue=0;
+function throttleInput(){return service?0:Math.max(hold,pedV,revValue,key2?1:0)}
+function releaseRev(){
+  if(revPointer===null)return;
+  revPointer=null;revValue=0;liveRev.setAttribute('aria-pressed',false);applyThr();
+}
+function pressRev(id,y){
+  if(service||paused||!eT||revPointer!==null||S.st!=='run')return;
+  revPointer=id;revY=y;revValue=1;liveRev.setAttribute('aria-pressed',true);applyThr();
+}
+liveRev.addEventListener('pointerdown',ev=>{
+  if(ev.button)return;
+  ev.preventDefault();pressRev(ev.pointerId,ev.clientY);
+  if(revPointer===ev.pointerId)liveRev.setPointerCapture(ev.pointerId);
+});
+liveRev.addEventListener('pointermove',ev=>{
+  if(ev.pointerId!==revPointer)return;
+  revValue=clamp(1-(revY-ev.clientY)/110,0,1);applyThr();
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture']){
+  liveRev.addEventListener(name,ev=>{if(ev.pointerId===revPointer)releaseRev()});
+}
+liveRev.addEventListener('contextmenu',ev=>ev.preventDefault());
+for(const name of ['keydown','keyup'])liveRev.addEventListener(name,ev=>{
+  if(ev.key!=='Enter'&&ev.key!==' ')return;
+  ev.preventDefault();ev.stopPropagation();
+  if(ev.type==='keydown'){if(!ev.repeat)pressRev(ev.key,0)}
+  else if(revPointer===ev.key)releaseRev();
+});
+liveRev.addEventListener('blur',releaseRev);
 function applyThr(){
-  const v=service?0:Math.max(hold,pedV,key2?1:0);S.thr=v;
+  const v=throttleInput();S.thr=v;
   $('oThr').textContent=Math.round(v*100);$('thrBar').style.width=(v*100).toFixed(1)+'%';$('pedal').setAttribute('aria-valuenow',Math.round(v*100));
 }
 const PRE=[...document.querySelectorAll('#pre button')];
@@ -7698,26 +7826,29 @@ ped.addEventListener('keyup',ev=>{if(ev.key==='Enter'&&pedKey){pedKey=false;pedV
 const stB=$('start');let stPid=null,stKey=false,flashT=0;
 function flash(t){setTimeout(invalidate,2850);const h=$('stHint');h.textContent=t;h.classList.add('warn');flashT=performance.now()+2800}
 function crankBegin(){
-  if(service||eT>0||S.rpm>5)return false;
+  if(service||S.rpm>5)return false;
   if(paused)setPause(false);
   if(S.st!=='off')return false;
   finishSoak();flashT=0;
-  e=0;last=performance.now()/1000;
+  last=performance.now()/1000;
   if(!S.start()){driver.hint('Press the clutch fully before starting.');return false}
   quiet=false;lastSpin=performance.now();sndPause();
   // Give the panel and sound path the starter edge before the next GPU draw.
   updateStarter(lastSpin);postEngine(true);gesture();sceneChange();return true;
 }
 function crankEnd(){if(S.st==='crank'){S.stop();flash('Hold until the engine starts');driver.hint('Hold Start until the engine catches.')}}
-function stopEngine(){if(paused)setPause(false);S.stop();setHold(0);flashT=0}
-stB.addEventListener('pointerdown',ev=>{if(ev.button)return;ev.preventDefault();
-  if(S.st==='off'){stB.setPointerCapture(ev.pointerId);stPid=ev.pointerId;crankBegin()}else stopEngine()});
-const stUp=ev=>{if(ev.pointerId!==stPid)return;stPid=null;crankEnd()};
-['pointerup','pointercancel','lostpointercapture'].forEach(n=>stB.addEventListener(n,stUp));
-stB.addEventListener('contextmenu',ev=>ev.preventDefault());ped.addEventListener('contextmenu',ev=>ev.preventDefault());
-stB.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;ev.preventDefault();ev.stopPropagation();if(ev.repeat)return;
-  if(S.st==='off'){stKey=true;crankBegin()}else stopEngine()});
-stB.addEventListener('keyup',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;ev.preventDefault();ev.stopPropagation();if(stKey){stKey=false;crankEnd()}});
+function stopEngine(){releaseRev();if(paused)setPause(false);S.stop();setHold(0);flashT=0}
+ped.addEventListener('contextmenu',ev=>ev.preventDefault());
+for(const button of [stB,liveStart]){
+  button.addEventListener('pointerdown',ev=>{if(ev.button)return;ev.preventDefault();
+    if(S.st==='off'){button.setPointerCapture(ev.pointerId);stPid=ev.pointerId;crankBegin()}else stopEngine()});
+  const stUp=ev=>{if(ev.pointerId!==stPid)return;stPid=null;crankEnd()};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>button.addEventListener(n,stUp));
+  button.addEventListener('contextmenu',ev=>ev.preventDefault());
+  button.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;ev.preventDefault();ev.stopPropagation();if(ev.repeat)return;
+    if(S.st==='off'){stKey=true;crankBegin()}else stopEngine()});
+  button.addEventListener('keyup',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;ev.preventDefault();ev.stopPropagation();if(stKey){stKey=false;crankEnd()}});
+}
 
 let driveClutchKey=false,driveBrakeKey=false,savedBrake=0,roadChanged=false;
 function selectGear(gear){
@@ -7773,18 +7904,26 @@ for(const name of ['pointerup','pointercancel','blur']){
     if(ev.pointerId===tearPointer||ev.target===window)tearPointer=null;
   },true);
 }
+const liveLayers={5:'Camshafts and valve lift',6:'Heads and rockers off',8:'Crank, pistons and valves'};
+const fireCells=[...$('liveOrder').children];
+function syncLiveView(){
+  const k=Math.ceil(eT),live=k>0&&!service;
+  stage.classList.toggle('live',live);
+  $('liveBar').hidden=!live;
+  if(!live)releaseRev();
+  liveSlow.setAttribute('aria-pressed',slow);
+  const title=live&&liveLayers[k]||LAYERS[k-1];
+  $('step').innerHTML=k?`<span>Step ${k} of ${NL}</span> · ${title}`:'Assembled · <span>press Explode or Next</span>';
+}
 function setTear(v,fromSlider=false){
   sceneChange();
   const target=clamp(v,0,NL);
-  // Entering Service inserts the hand crank and moves the controls on
-  // phones. Only measure at that boundary, never on each pointer move.
-  const switching=target ? !service||section.active : service&&returnMode;
-  const top=fromSlider&&switching?tearEl.getBoundingClientRect().top:null;
+  // Separation is purely visual. Only closing a section changes the phone layout.
+  const top=fromSlider&&target&&section.active?tearEl.getBoundingClientRect().top:null;
   if(target&&section.active)cutaway(0);
-  if(target&&iso==='exh')setIso(null);
+  if(target&&iso)setIso(null);
+  if(target&&!eT)air.clear();
   eT=target;
-  if(eT&&!service){returnMode=S.mode;changeMode('service')}
-  if(!eT&&service&&returnMode){const back=returnMode;returnMode=null;changeMode(back)}
   if(!fromSlider)tearEl.value=eT.toFixed(2);
   // Direct manipulation takes over even halfway through a button animation.
   // The frame scheduler draws only the latest input in a burst.
@@ -7795,19 +7934,12 @@ function setTear(v,fromSlider=false){
   if(k!==stepShown){
     stepShown=k;
     tearCaption.textContent=k?`Step ${k} / ${NL}`:'Assembled';
-    $('step').innerHTML=k?`<span>Step ${k} of ${NL}</span> · ${LAYERS[k-1]}`:'Assembled · <span>press Explode or Next</span>';
+    syncLiveView();
     $('explode').setAttribute('aria-pressed',!!k);$('exT').textContent=k?'Assemble':'Explode';
   }
   $('prev').disabled=eT===0;$('next').disabled=eT===NL;
   if(top!==null){
     if(top>=0&&top<innerHeight){
-      // Preserve the drawing buffer on phones. Where the page cannot
-      // scroll up far enough, give the spare room to the model instead.
-      if(service&&!desktop.matches){
-        const gap=top-tearEl.getBoundingClientRect().top-window.scrollY;
-        const height=Math.max(H,stage.getBoundingClientRect().height+gap);
-        stage.style.setProperty('--tear-height',height+'px');
-      }
       const dy=tearEl.getBoundingClientRect().top-top;
       if(dy)window.scrollBy({top:dy,behavior:'instant'});
     }
@@ -7825,9 +7957,9 @@ $('xray').onchange=ev=>{if(section.active)cutaway(0);xray=ev.target.checked};
 $('air').onchange=ev=>{airOn=ev.target.checked;if(!airOn)air.clear()};
 $('turn').onchange=ev=>{turn=ev.target.checked};
 $('labs').onchange=ev=>{showLab=ev.target.checked};
-$('slow').onchange=ev=>{slow=ev.target.checked;sparkUntil.fill(0);sparkAt.fill(-Infinity);if(!slow)th=S.angle*D;$('slowB').setAttribute('aria-pressed',slow)};
-$('slowB').onclick=()=>$('slow').click();
-function setPause(v){if(service)return;finishSoak();sceneChange();last=0;paused=v;$('pause').setAttribute('aria-pressed',v);$('paT').textContent=v?'Resume':'Pause';$('pause').setAttribute('aria-label',(v?'Resume':'Pause')+' (P)');sndPause()}
+$('slow').onchange=ev=>{slow=ev.target.checked;sparkUntil.fill(0);sparkAt.fill(-Infinity);if(!slow)th=S.angle*D;$('slowB').setAttribute('aria-pressed',slow);liveSlow.setAttribute('aria-pressed',slow)};
+liveSlow.onclick=$('slowB').onclick=()=>$('slow').click();
+function setPause(v){if(service)return;finishSoak();sceneChange();last=0;paused=v;if(v)releaseRev();liveRev.disabled=v||S.st!=='run';$('pause').setAttribute('aria-pressed',v);$('paT').textContent=v?'Resume':'Pause';$('pause').setAttribute('aria-label',(v?'Resume':'Pause')+' (P)');sndPause()}
 $('pause').onclick=()=>setPause(!paused);
 let sKey=false;
 let cutReturn=null,savedView=null;
@@ -7922,6 +8054,7 @@ addEventListener('keyup',ev=>{
   if(key2&&(ev.key===' '||ev.key==='w'||ev.key==='W')){ev.preventDefault();key2=false;applyThr()}
   else if((ev.key==='s'||ev.key==='S')&&sKey){sKey=false;crankEnd()}});
 function releaseKeys(){
+  releaseRev();
   if(driveClutchKey){driveClutchKey=false;S.clutch(1)}
   if(driveBrakeKey){driveBrakeKey=false;S.drive.brakePedal=savedBrake}
   if(key2||pedKey||pedPid!==null){key2=pedKey=false;pedPid=null;pedV=0;applyThr()}
@@ -7973,7 +8106,8 @@ addEventListener('blur',orbit.cancel);
 
 /* ---------- sizing and quality ---------- */
 let W=1,H=1,screenDpr=devicePixelRatio;
-const carEl=$('car'),lamp=$('tailLamp');
+const carEl=$('car'),lamp=$('tailLamp'),rail=carEl.parentElement;
+const vehicle=FBVehicle.create($('carBody'),$('carPlume'),reduce);
 let locatorVisible=true,lastLocator=-Infinity;
 const frontWheel=$('wF'),rearWheel=$('wR');
 // The photographed rims show at rest. In motion the disc and caliper remain
@@ -7993,6 +8127,7 @@ function rollRim(axle,angle,rate){
 }
 function vehicleLocator(){
   const d=S.drive;
+  vehicle.draw(S,paused,service,isDark());
   lamp.classList.toggle('lit',d.brake>.05||d.hillHold>0);
   if(reduce)return;
   rollRim(frontWheel,d.frontAngle,d.front);
@@ -8233,8 +8368,9 @@ function loop(now,waking){
   }
   // Fix the engine in its rest frame for inspection. On the road it
   // responds to both crank reaction and longitudinal chassis acceleration.
-  const fixed=reduce||section.active||iso||service||slow||xray||e>0;
-  const roll=fixed?0:FBPerformance.mountRoll(S),pitch=fixed?0:S.pitch*1.5;
+  const fixed=reduce||section.active||iso||service||slow||xray;
+  const response=fixed?0:1-.55*clamp(e,0,1);
+  const roll=response*FBPerformance.mountRoll(S),pitch=response*S.pitch*1.5;
   if(roll!==prevRoll||pitch!==prevPitch){
     ENG.rotation.set(pitch,0,roll);
     ENG.updateMatrix();
@@ -8296,12 +8432,19 @@ function loop(now,waking){
     if(on){m.emissive.setHex(0xffb030);m.emissiveIntensity=1.6;m.userData.f=1}
     else if(m.userData.f){m.userData.f=0;const k=sel==='plugs'?.3:hov==='plugs'?.16:0;m.emissive.setHex(k?0xff4f1f:0);m.emissiveIntensity=k}
   }
-  flame.step(visual,sparkAt,S,(section.active||xray)&&!service&&!iso,section.c);
+  const exposed=reduce?0:ease(clamp((e-6.8)/.8,0,1));
+  flame.step(visual,sparkAt,S,(section.active||xray||exposed>0)&&!service&&!iso,section.c,exposed);
+  if(eT&&!service)for(const cell of fireCells){
+    const lit=!reduce&&currentSpark===+cell.textContent;
+    if(cell.classList.contains('firing')!==lit)cell.classList.toggle('firing',lit);
+  }
   const oldYaw=cv.y,oldPitch=cv.p;
   if(turn&&!section.active&&iso!=='exh'&&!reduce&&now-lastIn>3000&&!orbit.held){ct.y+=dt*.14;cv.y+=dt*.14}
   const rotate=follow||1-Math.exp(-dt*8),zoom=follow||1-Math.exp(-dt*10);
   cv.y+=(ct.y-cv.y)*rotate;cv.p+=(ct.p-cv.p)*rotate;cv.z+=(ct.z-cv.z)*zoom;
-  const hideCar=!desktop.matches&&(!showLab||expanded||section.active||iso||sel||service||e>.03||cv.z<.91||xray);
+  const mini=!desktop.matches&&(!showLab||expanded),host=mini?stage:rail;
+  if(carEl.parentElement!==host)host.append(carEl);
+  const hideCar=!desktop.matches&&!!(section.active||iso||sel||service||cv.z<.91||xray||(mini&&S.st==='off'));
   if(carEl.hidden!==hideCar)carEl.hidden=hideCar;
   if(changed||moving||oldYaw!==cv.y||oldPitch!==cv.p)fitBox();
   // Fit the displayed orientation. A second eased centre/radius would
@@ -8323,7 +8466,7 @@ function loop(now,waking){
     e===eT&&Math.abs(cv.y-ct.y)<.0001&&Math.abs(cv.p-ct.p)<.0001&&Math.abs(cv.z-ct.z)<.0001&&
     Math.abs(fit.r-fitT.r)<.002&&fit.c.distanceToSquared(fitT.c)<.000004&&Math.abs(fit.y-fitT.y)<.002&&
     cv.t.distanceToSquared(v3.copy(fit.c).add(ct.pan))<.000004&&
-    Math.abs(pv-Math.max(hold,pedV,key2?1:0))<.001;
+    Math.abs(pv-throttleInput())<.001;
   if(!cameraOnly&&!hideCar&&locatorVisible&&(waking||changed||wouldRest||now-lastLocator>=32)){
     vehicleLocator();
     lastLocator=now;
@@ -8349,7 +8492,7 @@ function loop(now,waking){
   }
 
   /* pedal follows the throttle with a little spring */
-  const pt=Math.max(hold,pedV,key2?1:0);pv+=(pt-pv)*(reduce?1:1-Math.exp(-dt*32));
+  const pt=throttleInput();pv+=(pt-pv)*(reduce?1:1-Math.exp(-dt*32));
   if(Math.abs(pv-(pP.v??-1))>.002){pP.v=pv;const k=1-.16*pv;pP.setAttribute('transform',`matrix(1 0 0 ${k.toFixed(4)} 0 ${(160*(1-k)).toFixed(2)})`);pS.setAttribute('opacity',(pv*.9).toFixed(3))}
 
   if(!cameraOnly||wouldRest){
@@ -8372,7 +8515,12 @@ function updateStarter(now){
   const st=service?'service':S.st==='off'&&r>5?'stopping':S.st;
   if(st!==stShown){
     stShown=st;stB.classList.toggle('run',st==='run');stB.classList.toggle('crank',st==='crank');
-    stB.disabled=service||st==='stopping';
+    if(st!=='run')releaseRev();
+    // The mobile locator hides immediately on stop, before its next visible draw.
+    if(service||S.st==='off')vehicle.draw(S,paused,service,isDark());
+    liveRev.disabled=paused||st!=='run';
+    liveStart.disabled=stB.disabled=service||st==='stopping';
+    liveStart.textContent=st==='run'?'Stop':st==='crank'?'Cranking…':st==='stopping'?'Stopping…':'Hold start';
     stB.setAttribute('aria-label',service?'Engine locked in service mode':st==='stopping'?'Engine stopping':st==='run'?'Stop engine':st==='crank'?'Cranking':'Start engine: press and hold to crank');
     $('stT').textContent=service?'Locked':st==='stopping'?'Stopping…':st==='run'?'Stop engine':st==='crank'?'Cranking…':'Start engine';
   }
@@ -8381,7 +8529,7 @@ function updateStarter(now){
 function starterHint(now,r){
   const st=stShown;
   if(now>flashT){const h=$('stHint');h.classList.remove('warn');
-    if(service)h.textContent=eT&&returnMode?'Assemble to restart':'Select Free rev or Dyno';
+    if(service)h.textContent='Select Free rev or Dyno';
     else if(st==='run'){
       h.textContent=S.cut?'On the limiter':S.mode==='dyno'&&!S.thr?'Apply throttle':(S.stT<6?'Started in '+S.thermal.lastStart.toFixed(2)+' s':'Running · tap to stop');
     }else h.textContent=st==='crank'?'Cranking… keep holding':r>5?'Stopping…':'Press and hold to crank';
@@ -8390,7 +8538,7 @@ function starterHint(now,r){
 function fastGauges(now){
   const r=S.rpm,v=r/1000;
   const rpm=fmt(Math.round(r/10)*10);
-  if(dT.textContent!==rpm)$('vRpm').textContent=dT.textContent=rpm;
+  if(dT.textContent!==rpm)$('liveRPM').textContent=$('vRpm').textContent=dT.textContent=rpm;
   dN.setAttribute('transform',`rotate(${DA(clamp(v,0,7)).toFixed(2)} 100 100)`);dV.style.strokeDasharray=`${clamp(v/7,0,1).toFixed(4)} 1`;
   driver.tach();
   updateStarter(now);

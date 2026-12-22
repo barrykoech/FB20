@@ -114,7 +114,7 @@ function airflow(parent, paths, CY, N, ports, valves) {
 }
 
 /* one warm point light that jumps to whichever chamber is firing, plus a glow sprite in each chamber */
-function flame(parent, CY, DECK) {
+function flame(parent, CY, DECK, pistons) {
   const light = new T.PointLight(0xff8a3c, 0, 26, 2); parent.add(light);
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -125,16 +125,25 @@ function flame(parent, CY, DECK) {
     const s = new T.Sprite(new T.SpriteMaterial({map: tex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0}));
     s.position.set(cy.b * (DECK + 0.2), 0, cy.z); s.scale.set(7, 7, 1); parent.add(s); sp[cy.n] = s;
   });
-  function step(degrees, sparkAt, s, on, section) {
+  function step(degrees, sparkAt, s, on, section, exposed=0) {
     let best = 0, bc = null;
     CY.forEach(cy => {
       const age = degrees - sparkAt[cy.n];
-      const v = on&&(!section||section.n===cy.n) ? FBCycle.glow(s, age) * (0.35 + 0.65 * s.load) : 0;
-      sp[cy.n].material.opacity = v; sp[cy.n].visible = v > 0.01;
+      const sprite=sp[cy.n];
+      const v = on&&(!section||section.n===cy.n) ? FBCycle.glow(s, age) * (0.35 + 0.65 * s.load + .35*exposed) : 0;
+      sprite.material.opacity = Math.min(v,1); sprite.visible = v > 0.01;
+      if(sprite.visible){
+        // Move the heat-release marker with the crown as the crankcase clears.
+        // Each bank stores the front piston first, then the rear piston.
+        const deck=cy.b*(DECK+.2);
+        const pin=exposed?pistons[cy.b][0].instanceMatrix.array[cy.n>2?28:12]:0;
+        sprite.position.x=deck+exposed*(pin+cy.b*4.6-deck);
+        sprite.scale.set(7+2*exposed,7+2*exposed,1);
+      }
       if (v > best) { best = v; bc = cy; }
     });
     light.intensity = best * 170; /* candela: physical inverse-square falloff */
-    if (bc) light.position.set(bc.b * (DECK - 1.5), 0, bc.z);
+    if (bc) light.position.set(sp[bc.n].position.x+bc.b*(2.4*exposed-1.7), 0, bc.z);
   }
   return {step, light};
 }
