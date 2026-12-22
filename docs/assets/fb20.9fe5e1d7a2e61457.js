@@ -7288,8 +7288,8 @@ async function boot(){
 const T=THREE,TAU=Math.PI*2,D=Math.PI/180;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas=$('gl'),stage=$('stage'),msg=$('msg');
-const desktop=matchMedia('(min-width:901px)');
-const small=innerWidth<=900||matchMedia('(pointer:coarse)').matches;
+const mobileView=matchMedia('(max-width:900px), (pointer:coarse)');
+const small=mobileView.matches;
 const force=/hq/.test(location.hash);
 const perf=FBPerformance.create({small,force});
 const graphics=$('graphics'),renderState=$('renderState');
@@ -8223,15 +8223,29 @@ addEventListener('blur',orbit.cancel);
 
 /* ---------- sizing and quality ---------- */
 let W=1,H=1,screenDpr=devicePixelRatio;
-const carEl=$('car'),lamp=$('tailLamp'),rail=carEl.parentElement;
-const vehicle=FBVehicle.create($('carBody'),$('carPlume'),reduce);
-let locatorVisible=true,graphVisible=true,listVisible=true,lastLocator=-Infinity;
-const frontWheel=$('wF'),rearWheel=$('wR');
-// The photographed rims show at rest. In motion the disc and caliper remain
-// behind the ten spinning spokes. Front and rear follow their own axle angles.
-$('spokeSet').innerHTML=Array.from({length:10},(_,i)=>
-  `<g transform="rotate(${i*36})"><path d="M-11-100L-8-32L-14-9H14L8-32L11-100Z"/>`+
-  (i%2?'':'<circle cy="-23" r="4.1" fill="#a5a5a7"/>')+'</g>').join('');
+// Keep the vehicle image and animation out of phone and tablet views,
+// including landscape, expanded mode and Callouts.
+let locator=null,graphVisible=true,listVisible=true,lastLocator=-Infinity;
+function syncLocator(){
+  if(mobileView.matches){
+    if(!locator)return;
+    ro.unobserve(locator.el);
+    locator.el.remove();
+    locator=null;
+    carRes=0;
+  }else if(!locator){
+    const template=$('carTemplate');
+    template.after(template.content.cloneNode(true));
+    const el=$('car');
+    $('spokeSet').innerHTML=Array.from({length:10},(_,i)=>
+      `<g transform="rotate(${i*36})"><path d="M-11-100L-8-32L-14-9H14L8-32L11-100Z"/>`+
+      (i%2?'':'<circle cy="-23" r="4.1" fill="#a5a5a7"/>')+'</g>').join('');
+    locator={el,vehicle:FBVehicle.create($('carBody'),$('carPlume'),reduce),
+      lamp:$('tailLamp'),frontWheel:$('wF'),rearWheel:$('wR')};
+    ro.observe(el);
+  }
+  invalidate();
+}
 function rollRim(axle,angle,rate){
   const turning=Math.abs(rate)>.1;
   axle.classList.toggle('turning',turning);
@@ -8242,7 +8256,7 @@ function rollRim(axle,angle,rate){
   rim.setAttribute('transform','rotate('+(angle/D%360).toFixed(2)+')');
   rim.style.opacity=clamp(1.15-Math.abs(rate)*.036,.23,1).toFixed(2);
 }
-function vehicleLocator(){
+function vehicleLocator({vehicle,lamp,frontWheel,rearWheel}){
   const d=S.drive;
   vehicle.draw(S,paused,service,isDark());
   lamp.classList.toggle('lit',d.brake>.05||d.hillHold>0);
@@ -8270,12 +8284,16 @@ function size(){
   screenDpr=devicePixelRatio;
   W=Math.max(1,stage.clientWidth);H=Math.max(1,stage.clientHeight);
   cam.aspect=W/H;cam.updateProjectionMatrix();air.setScale(H*.9);leads.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  const cr=carEl.getBoundingClientRect(),sr=stage.getBoundingClientRect();carRes=cr.height&&cr.top>sr.top&&cr.bottom<=sr.bottom+1?sr.bottom-cr.top+8:0;
+  if(locator){
+    const cr=locator.el.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+    carRes=cr.height&&cr.top>sr.top&&cr.bottom<=sr.bottom+1?sr.bottom-cr.top+8:0;
+  }
   if(resized)applyQuality();else invalidate();
   sizeP();fitBox();
 }
-desktop.addEventListener?.('change',invalidate);
-const ro=new ResizeObserver(size);ro.observe(stage);ro.observe(carEl);
+const ro=new ResizeObserver(size);ro.observe(stage);
+mobileView.addEventListener('change',syncLocator);
+syncLocator();
 graphics.onchange=()=>{
   perf.select(graphics.value);
   try{localStorage.setItem('fb20-graphics',perf.mode)}catch{}
@@ -8287,12 +8305,6 @@ if('IntersectionObserver' in window){
     if(onScreen)sceneChange();
     else renderState.textContent='Offscreen';
   }).observe(stage);
-  // Phones place the locator below the pedals. It can be visible while
-  // the main WebGL stage is off screen and no longer being rendered.
-  new IntersectionObserver(entries=>{
-    locatorVisible=entries[entries.length-1].isIntersecting;
-    if(locatorVisible)invalidate();
-  }).observe(carEl);
   // Phones often show the engine while the trace and parts list are several
   // screens away. Refresh their current state just before they scroll in.
   const panels=new IntersectionObserver(entries=>{
@@ -8567,10 +8579,6 @@ function loop(now,waking){
   if(turn&&!section.active&&iso!=='exh'&&!reduce&&now-lastIn>3000&&!orbit.held){ct.y+=dt*.14;cv.y+=dt*.14}
   const rotate=follow||1-Math.exp(-dt*8),zoom=follow||1-Math.exp(-dt*10);
   cv.y+=(ct.y-cv.y)*rotate;cv.p+=(ct.p-cv.p)*rotate;cv.z+=(ct.z-cv.z)*zoom;
-  const mini=!desktop.matches&&(!showLab||expanded),host=mini?stage:rail;
-  if(carEl.parentElement!==host)host.append(carEl);
-  const hideCar=!desktop.matches&&!!(section.active||iso||sel||service||cv.z<.91||xray||(mini&&S.st==='off'));
-  if(carEl.hidden!==hideCar)carEl.hidden=hideCar;
   if(layoutChanged||moving||oldYaw!==cv.y||oldPitch!==cv.p)fitBox();
   // Fit the displayed orientation. A second eased centre/radius would
   // keep the camera drifting long after a finger has stopped moving.
@@ -8592,8 +8600,8 @@ function loop(now,waking){
     Math.abs(fit.r-fitT.r)<.002&&fit.c.distanceToSquared(fitT.c)<.000004&&Math.abs(fit.y-fitT.y)<.002&&
     cv.t.distanceToSquared(v3.copy(fit.c).add(ct.pan))<.000004&&
     Math.abs(pv-throttleInput())<.001;
-  if(!cameraOnly&&!hideCar&&locatorVisible&&(waking||changed||wouldRest||now-lastLocator>=32)){
-    vehicleLocator();
+  if(locator&&!cameraOnly&&(waking||changed||wouldRest||now-lastLocator>=32)){
+    vehicleLocator(locator);
     lastLocator=now;
   }
   if(onScreen&&perf.due(now,waking||changed||wouldRest)){
@@ -8645,8 +8653,7 @@ function updateStarter(now){
   if(st!==stShown){
     stShown=st;stB.classList.toggle('run',st==='run');stB.classList.toggle('crank',st==='crank');
     if(st!=='run')releaseRev();
-    // The mobile locator hides immediately on stop, before its next visible draw.
-    if(service||S.st==='off')vehicle.draw(S,paused,service,isDark());
+    if(locator&&(service||S.st==='off'))locator.vehicle.draw(S,paused,service,isDark());
     liveRev.disabled=paused||st!=='run';
     liveStart.disabled=stB.disabled=service||st==='stopping';
     liveStart.textContent=st==='run'?'Stop':st==='crank'?'Cranking…':st==='stopping'?'Stopping…':'Hold start';

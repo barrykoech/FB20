@@ -11,8 +11,11 @@ async function exercise(browser,width,height){
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,
     reducedMotion:'no-preference',colorScheme:'dark'});
   page.setDefaultTimeout(14000);
-  const errors=[];
+  const errors=[],carRequests=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',request=>{
+    if(/impreza/i.test(request.url()))carRequests.push(request.url());
+  });
   let passed=0,gate='';
   const check=async(name,test)=>{
     gate=name;
@@ -21,6 +24,10 @@ async function exercise(browser,width,height){
   };
   const wait=f=>page.waitForFunction(f);
   const read=f=>page.evaluate(f);
+  async function noMobileCar(){
+    assert.equal(await page.locator('#car, #carBody, #carPlume').count(),0);
+    assert.deepEqual(carRequests,[],'Mobile loaded the desktop car asset');
+  }
   const click=id=>mobile?page.tap('#'+id):page.click('#'+id);
   const touch=mobile?await page.context().newCDPSession(page):null;
   async function hold(id){
@@ -75,7 +82,8 @@ async function exercise(browser,width,height){
         })&&document.body.scrollWidth<=innerWidth;
       }));
     });
-    await check('visible Impreza and light mist on dark background',async()=>{
+    await check(mobile?'no vehicle DOM or image requests':'visible Impreza and light mist on dark background',async()=>{
+      if(mobile)return noMobileCar();
       await wait(()=>document.querySelector('#car img').naturalWidth===1080&&!document.querySelector('#car').hidden);
       await wait(()=>document.querySelector('#carPlume').width===216);
       const pixels=await read(()=>{
@@ -104,15 +112,16 @@ async function exercise(browser,width,height){
       await hold('liveRev');
       await wait(()=>__fb.S.thr===1&&__fb.S.rpm>3500&&document.querySelector('#liveRPM').textContent===document.querySelector('#vRpm').textContent);
     });
-    await check('body reacts under throttle',async()=>{
-      const poses=await read(async()=>{
+    await check(mobile?'engine mount responds under throttle':'body reacts under throttle',async()=>{
+      const poses=await page.evaluate(async mobile=>{
         const el=document.querySelector('#carBody'),poses=new Set();
         for(let i=0;i<10;i++){
           await new Promise(requestAnimationFrame);
-          if(el.style.transform)poses.add(el.style.transform);
+          if(mobile)poses.add(__fb.M.ENG.rotation.z);
+          else if(el.style.transform)poses.add(el.style.transform);
         }
         return poses.size;
-      });
+      },mobile);
       assert(poses>=2);
     });
     await check('release or touch cancellation restores idle',async()=>{
@@ -141,10 +150,13 @@ async function exercise(browser,width,height){
       });
       assert(vals.length===5&&'132413241324'.includes(vals),vals);
       await click('liveSlow');
+      // Let the renderer return to the real-time crank angle before testing pause.
+      await page.waitForFunction(n=>!document.querySelector('#slow').checked&&__fb.framesDrawn>n,
+        await read(()=>__fb.framesDrawn));
     });
-    await check('pause freezes shaft and car then resumes',async()=>{
+    await check(mobile?'pause freezes shaft then resumes':'pause freezes shaft and car then resumes',async()=>{
       await page.keyboard.press('p');
-      const snapshot=()=>[__fb.S.angle,document.querySelector('#carBody').style.transform];
+      const snapshot=()=>[__fb.S.angle,__fb.M.A.crank.rotation.z,document.querySelector('#carBody')?.style.transform];
       const pose=await read(snapshot);await page.waitForTimeout(200);assert.deepEqual(await read(snapshot),pose);
       await page.keyboard.press('p');await page.waitForFunction(a=>__fb.S.angle>a,pose[0]);
     });
@@ -156,9 +168,13 @@ async function exercise(browser,width,height){
       }
       await page.keyboard.up('w');
     });
-    await check('stop at full teardown and clear exhaust',async()=>{
+    await check(mobile?'stop at full teardown and lock throttle':'stop at full teardown and clear exhaust',async()=>{
       await click('liveStart');
       await wait(()=>__fb.S.rpm===0&&__fb.e===8&&!document.querySelector('#liveStart').disabled);
+      if(mobile){
+        assert(await read(()=>__fb.S.st==='off'&&__fb.S.thr===0&&document.querySelector('#liveRev').disabled));
+        return noMobileCar();
+      }
       assert(await read(()=>{
         const c=document.querySelector('#carPlume');
         return __fb.S.st==='off'&&!document.querySelector('#carBody').style.transform&&
@@ -191,6 +207,7 @@ async function exercise(browser,width,height){
       await hold('liveRev');await wait(()=>__fb.S.thr===1);
       await read(()=>slide(0));await release();
       await wait(()=>__fb.S.thr===0&&__fb.e===0&&__fb.S.st==='run'&&document.querySelector('#liveBar').hidden);
+      if(mobile)await noMobileCar();
       assert.deepEqual(errors,[]);
     });
   }catch(error){

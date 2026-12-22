@@ -11,7 +11,7 @@
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(assets/ibm-plex-mono-latin-600-normal.cecb8f0bc58b996a.woff2) format("woff2")}
 </style>
 <script defer src="assets/three.3611f914311fa26b.js"></script>
-<script defer src="assets/fb20.ea4e7b091d9c2fce.js"></script>
+<script defer src="assets/fb20.9fe5e1d7a2e61457.js"></script>
 <link rel="license" href="LICENSES.txt">
 <script>try{const t=localStorage.getItem('fb20-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
@@ -274,7 +274,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
 @media (max-width:900px){
   .app{display:flex;flex-direction:column}
   .left,.right{display:contents}
-  .top{order:1}.stage{order:2;height:62vh;min-height:340px}.p07{order:3}.bar{order:4}.left>.pn:not(.p07){order:5}.car{order:6}.rs{order:7}.strip{order:8}.foot{order:9}
+  .top{order:1}.stage{order:2;height:62vh;min-height:340px}.p07{order:3}.bar{order:4}.left>.pn:not(.p07){order:5}.rs{order:7}.strip{order:8}.foot{order:9}
   .p07{position:static;box-shadow:none;margin-top:0}
   .brand{flex:1;padding:12px 16px;border-bottom:1px solid var(--line)}
   .seg{order:1;flex:none;padding:8px 12px 8px 0;border:0;border-bottom:1px solid var(--line)}
@@ -284,11 +284,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:22px;border:0;border-radiu
   .tr .hint{display:none}
   .fig{left:14px;top:12px;max-width:calc(100% - 28px)}.tr{top:auto;bottom:10px;right:14px;max-width:60%}
   .card{left:8px;right:8px;bottom:8px;width:auto}.card p{font-size:14px}
-  .car{width:auto;margin:0;align-self:auto;padding:14px 16px;background:var(--bg)!important}
-  .car .carView,.car figcaption{max-width:520px;margin-inline:auto}
-  .car .bayText,.car figcaption{font-size:12px}
-  .car .bayPoint{width:11px;height:11px}
-  .car figcaption span:first-child{font-size:15px}
   .bar{flex-wrap:wrap}.xb{flex:1;justify-content:center}.bar #tear{order:5;flex-basis:100%}.bar output{order:6;min-width:0;flex-basis:100%}
   .bar .sbtn{min-height:50px;min-width:56px}
   .strip{display:flex;flex-direction:column}.strip>.sc{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -851,8 +846,6 @@ body:has(#thermalPanel:modal){overflow:hidden}
 .driveKeys{margin:8px 0 0;font:13px/1.35 var(--sans);color:var(--mute)}
 .driveKeys b{white-space:nowrap;color:var(--ink);font-weight:500}
 /* Keep throttle and crank speed beside the exploded model, even in fullscreen. */
-.stage>.car{position:absolute;left:10px;bottom:62px;width:clamp(110px,35%,176px);padding:0;background:transparent!important}
-.stage>.car :is(figcaption,.bayPoint,.bayText,svg>path){display:none}
 #liveOrder,.stage.live .fig>b,.stage.live .fig>span,.stage.live #stageMixer{display:none}
 .live #liveOrder{display:flex;align-items:center;gap:4px;font-size:11px}
 #liveOrder span{font:600 13px/1.5 var(--mono);color:var(--ink);width:21px;text-align:center;border:1px solid var(--line);background:var(--pan)}
@@ -1058,7 +1051,8 @@ body:has(#thermalPanel:modal){overflow:hidden}
       </div>
     </section>
   </aside>
-  <figure class="car" id="car" aria-label="Vehicle locator" hidden>
+  <template id="carTemplate">
+  <figure class="car" id="car" aria-label="Vehicle locator">
     <div class="carView">
       <canvas id="carPlume" aria-hidden="true"></canvas>
       <div id="carBody">
@@ -1105,6 +1099,7 @@ body:has(#thermalPanel:modal){overflow:hidden}
     </div>
     <figcaption><span>2012 Subaru Impreza</span><span>GP · 2.0i</span></figcaption>
   </figure>
+  </template>
   </div>
 
   <main class="stage" id="stage">
